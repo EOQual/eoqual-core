@@ -6,7 +6,8 @@
 
 Briques numériques communes aux modules EOQual : transformée de Fourier
 d'image sans artefacts de bord, chaîne ESF → LSF → MTF, motifs de Bayer,
-PSF (Strehl, énergie encerclée), détrend, découpage en tuiles.
+PSF (Strehl, énergie encerclée), pupille et polynômes de Zernike, détrend,
+découpage en tuiles.
 
 Voir **[REFERENCE_TECHNIQUE.md](REFERENCE_TECHNIQUE.md)** pour le
 principe et les limites de chaque brique.
@@ -43,6 +44,7 @@ Dépendances : numpy et scipy, rien d'autre.
 | `eoqual.core.edge` | `bin_profile`, `esf_to_lsf`, `lsf_to_mtf`, `derivative_correction`, `pixel_aperture_correction`, `mtf_at`, `frequency_at`, `fwhm`, `rer` | MTF par bord (mire ou arête naturelle) une fois le profil projeté |
 | `eoqual.core.bayer` | `BAYER_PATTERNS`, `BAYER_SAMPLING_FACTOR`, `bayer_offsets`, `bayer_masks`, `extract_bayer_planes` | Mosaïques RGGB/BGGR/GRBG/GBRG |
 | `eoqual.core.psf` | `airy_psf`, `airy_radius_px`, `integrated_profile`, `supersampled_coverage`, `strehl_ratio`, `radial_profile`, `encircled_energy` | PSF de synthèse intégrées sur le pixel, couverture sous-pixel d'une forme géométrique, qualité d'une PSF mesurée |
+| `eoqual.core.pupil` | `polar_grid`, `annular_pupil`, `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `phase_from_coefficients`, `psf_from_phase` | Front d'onde en polynômes de Zernike (Noll), PSF de diffraction d'une pupille aberrée |
 | `eoqual.core.kernel` | `psf2otf`, `convolve_circular` | Fonction de transfert d'un noyau sur une grille FFT, flou synthétique |
 | `eoqual.core.noise` | `estimate_noise_sigma`, `finest_diagonal_detail` | Écart-type d'un bruit blanc (Donoho & Johnstone) |
 | `eoqual.core.detrend` | `fit_plane_residual` | Retrait d'un gradient d'éclairement sur zone uniforme |
@@ -85,8 +87,8 @@ briques.
 | eoqual-measure | `edge`, `bayer`, `detrend`, `tiling`, `psf`, `fourier` (recentrage sous-pixel) |
 | eoqual-metrics | `fourier` (indice SI), `edge` (AEM, SaSbEM), `tiling` |
 | eoqual-demosaicing | `bayer` |
-| eoqual-phaseretrieval | `psf` (Airy, Strehl, profil radial, `supersampled_coverage`) |
-| eoqual-deconvolution | `kernel`, `noise`, `psf` (`airy_psf`, `airy_radius_px`, `integrated_profile`, `supersampled_coverage`), `fourier` (`perdecomp`, bords) |
+| eoqual-phaseretrieval | `psf` (Airy, Strehl, profil radial, `supersampled_coverage`), `pupil` (grille, pupille, Zernike, PSF de phase) |
+| eoqual-deconvolution | `kernel`, `noise`, `psf` (`airy_psf`, `airy_radius_px`, `integrated_profile`, `supersampled_coverage`), `fourier` (`perdecomp`, bords), `pupil` (`zernike_basis`, PSF aberrée), `tiling` |
 
 Depuis la 0.2.0, `kernel` reprend des fonctions d'eoqual-measure
 (`synthetic.processing`), `noise` celle d'eoqual-denoising

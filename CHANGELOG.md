@@ -2,6 +2,20 @@
 
 ## Version History
 
+0.5.0 (2026-11-08)
+
+:   -   `pupil` (nouveau module) : `polar_grid`, `annular_pupil`,
+        `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`,
+        `phase_from_coefficients`, `psf_from_phase` — grille polaire,
+        pupille annulaire, polynômes de Zernike (indexation et
+        normalisation de Noll 1976) et PSF de Fraunhofer d'une phase de
+        pupille. Repris d'eoqual-phaseretrieval (`optics`, `pupil`) pour
+        être partagés avec eoqual-deconvolution (PSF paramétrique de la
+        déconvolution aveugle contrainte par l'optique). La base de
+        Zernike est écrite ici à partir de Noll (1976), sans poppy (règle
+        « numpy et scipy seulement ») ; identique à
+        `poppy.zernike.zernike_basis` à 1e-15 près (test).
+
 0.4.0 (2026-11-02)
 
 :   -   `psf.supersampled_coverage` : fraction de couverture sous-pixel

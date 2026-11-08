@@ -155,7 +155,38 @@ ses bras d'araignée si** (étude menée côté eoqual-phaseretrieval,
   de Strehl rien qu'en déplaçant le masque d'une fraction de pixel, réduit
   à 0,2 %/0,2 % avec `supersampled_coverage` (facteur ~10).
 
-## 6. `detrend` et `tiling`
+## 6. `pupil` — front d'onde et PSF de diffraction
+
+Utilisé par eoqual-phaseretrieval (modèle direct de la récupération de
+phase) et eoqual-deconvolution (PSF paramétrique de `blind_optics`).
+
+- **Grille** (`polar_grid`) : cadre `N × N` centré en `N // 2`, la
+  convention de `np.fft.fftshift`, si bien que le centre de la pupille
+  et celui de la PSF tombent sur le même pixel ; `rho = 1` au bord d'une
+  ouverture de diamètre `aperture_px` (rayon `aperture_px // 2`), non
+  borné à 1 (un masque se définit par `rho <= 1`).
+- **Pupille** (`annular_pupil`) : `ε ≤ rho ≤ 1`, `ε` rapport des
+  diamètres de l'obturation centrale et de la pupille.
+- **Zernike** (Noll 1976) : `Z_j = N_n^m R_n^|m|(ρ) · {cos, sin}(|m|θ)`,
+  `R_n^m(ρ) = Σ_k (−1)^k (n−k)! / (k! ((n+m)/2−k)! ((n−m)/2−k)!) ρ^(n−2k)`,
+  normalisation `N = √(n+1)` (`m = 0`) ou `√(2(n+1))` : chaque mode a une
+  valeur RMS de 1 sur le disque unité, si bien qu'un coefficient est
+  directement l'écart RMS de front d'onde qu'il apporte et que les écarts
+  s'ajoutent en quadrature (`σ_W² = Σ a_j²`, piston exclu). Indice
+  `j` pair : cosinus, impair : sinus ; `noll_indices` reproduit le
+  tableau 1 de Noll. `zernike_basis(nterms, npix)` sans grille explicite
+  utilise le disque inscrit centré en `(N − 1)/2` de poppy, qu'elle
+  reproduit à 1e-15 près (test) — la base d'eoqual-phaseretrieval reste
+  ainsi inchangée après le passage de poppy à ce module.
+- **PSF** (`psf_from_phase`) : `h = |TF(P · e^{iφ})|²`, somme 1, centrée
+  en `N // 2`. Une ouverture de `D_px` pixels dans un cadre de `N`
+  pixels donne un pixel focal de `(D_px/N) · λ/D` : `N = 2 D_px` est
+  l'échantillonnage de Nyquist. Validation : sans aberration, la tache
+  d'Airy analytique (`airy_psf`) à 1 % du pic près ; avec une
+  défocalisation de 0,05 onde RMS, le rapport de Strehl suit
+  l'approximation de Maréchal `exp(−(2πσ_W)²)` à 0,01 près.
+
+## 7. `detrend` et `tiling`
 
 - `fit_plane_residual` : résidu après ajustement d'un plan par moindres
   carrés, pour ne pas compter un gradient d'éclairement comme du bruit.
@@ -163,8 +194,10 @@ ses bras d'araignée si** (étude menée côté eoqual-phaseretrieval,
   dernière tuile alignée sur le bord ; `grid_slices` : grille `n x n`
   sans recouvrement (reste de la division ignoré).
 
-## 7. Bibliographie
+## 8. Bibliographie
 
+- R. J. Noll, « Zernike polynomials and atmospheric turbulence », *JOSA*
+  66(3), 1976, p. 207-211.
 - L. Moisan, « Periodic plus smooth image decomposition », *J. Math.
   Imaging Vision* 39(2), 2011, p. 161-179.
 - G. Blanchet, L. Moisan, « An explicit sharpness index related to global
