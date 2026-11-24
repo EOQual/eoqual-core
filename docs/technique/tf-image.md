@@ -1,6 +1,6 @@
 # Note technique : transformée de Fourier d'une image, décomposition périodique, déquantification et indice de netteté
 
-*eoqual-core. Code : [`eoqual.core.fourier`](../src/eoqual/core/fourier.py) (TFD, décomposition périodique, translation, déquantification) ; l'indice de netteté SI est un indicateur et vit dans eoqual-metrics (`eoqual.metrics.nr.sharpness.backends.phase.sharpness_index`). Tests : [`tests/test_fourier.py`](../tests/test_fourier.py) et, pour le SI, `tests/test_sharpness_index.py` d'eoqual-metrics. Illustrations : [`examples/TF_image_demo.ipynb`](../examples/TF_image_demo.ipynb).*
+*eoqual-core. Code : [`eoqual.core.fourier`](https://github.com/EOQual/eoqual-core/blob/main/src/eoqual/core/fourier.py) (TFD, décomposition périodique, translation, déquantification) ; l'indice de netteté SI est un indicateur et vit dans eoqual-metrics (`eoqual.metrics.nr.sharpness.backends.phase.sharpness_index`). Tests : [`tests/test_fourier.py`](https://github.com/EOQual/eoqual-core/blob/main/tests/test_fourier.py) et, pour le SI, `tests/test_sharpness_index.py` d'eoqual-metrics. Illustrations : [`examples/TF_image_demo.ipynb`](https://github.com/EOQual/eoqual-core/blob/main/examples/TF_image_demo.ipynb).*
 
 ---
 

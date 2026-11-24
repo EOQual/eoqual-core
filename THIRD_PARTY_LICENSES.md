@@ -2,7 +2,7 @@
 
 **État actuel** : aucun code tiers n'est inclus ; les deux dépendances
 sont permissives ; tout le code a été écrit par l'auteur, à partir de
-méthodes publiées (voir la bibliographie de `REFERENCE_TECHNIQUE.md`).
+méthodes publiées (voir la bibliographie de [référence technique](docs/technique/reference.md)).
 
 ## Dépendances
 

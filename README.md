@@ -9,11 +9,11 @@ d'image sans artefacts de bord, chaîne ESF → LSF → MTF, motifs de Bayer,
 PSF (Strehl, énergie encerclée), pupille et polynômes de Zernike, détrend,
 découpage en tuiles.
 
-Voir **[REFERENCE_TECHNIQUE.md](REFERENCE_TECHNIQUE.md)** pour le
+Voir **[référence technique](docs/technique/reference.md)** pour le
 principe et les limites de chaque brique.
 
 Pour la transformée de Fourier d'image, une note détaillée
-([docs/NOTE_TF_image.md](docs/NOTE_TF_image.md)) et un notebook
+([note sur la TF d'image](docs/technique/tf-image.md)) et un notebook
 d'illustrations ([examples/TF_image_demo.ipynb](examples/TF_image_demo.ipynb) ;
 nécessite matplotlib et eoqual-metrics pour la partie indice de netteté)
 complètent la référence technique.

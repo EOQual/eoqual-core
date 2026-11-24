@@ -16,7 +16,7 @@ README :
    explicite, docstrings NumPy.
 2. Des tests à vérité **analytique** (gaussienne, Airy, plan...) plutôt
    que des valeurs de référence figées.
-3. Une section dans `REFERENCE_TECHNIQUE.md` (principe, conventions,
+3. Une section dans [référence technique](docs/technique/reference.md) (principe, conventions,
    pièges) et une ligne dans le tableau du README.
 4. Une entrée dans `CHANGELOG.md`. Toute modification de signature ou de
    résultat d'une fonction existante est une rupture d'API : version
@@ -33,3 +33,11 @@ licences permissives sont acceptées.
 ```bash
 PYTHONPATH=src pytest tests
 ```
+
+## Documentation technique
+
+Les documents de `docs/technique/` décrivent l'état présent, sans dates ni
+numéros de version : ce qui change d'une version à l'autre va dans
+`CHANGELOG.md`, et une variante de méthode écartée se décrit au présent,
+dans la section « Variantes écartées » (ou « Choix de conception ») du
+document. Construction locale du site : `make html` dans `docs/`.

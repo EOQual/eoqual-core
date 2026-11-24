@@ -72,7 +72,7 @@ def test_supersampled_coverage_produces_graded_edge_pixels():
     # Au bord du disque, un pixel traversé doit recevoir une valeur
     # intermédiaire (pas seulement 0 ou 1) dès supersample > 1 — c'est
     # tout l'intérêt par rapport à un seuillage binaire (cf. §10 de
-    # REFERENCE_TECHNIQUE.md d'eoqual-phaseretrieval).
+    # docs/technique/reference.md d'eoqual-phaseretrieval).
     n, radius = 41, 12.0
     center = ((n - 1) / 2.0, (n - 1) / 2.0)
     coarse = supersampled_coverage(_disk(radius), (n, n), center, supersample=1)
