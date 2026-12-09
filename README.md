@@ -4,6 +4,8 @@
 
 # eoqual-core
 
+📖 **Documentation en ligne : <https://eoqual.github.io/eoqual-core/>** — documents techniques, notes de version et référence de l'API.
+
 Briques numériques communes aux modules EOQual : transformée de Fourier
 d'image sans artefacts de bord, chaîne ESF → LSF → MTF, motifs de Bayer,
 PSF (Strehl, énergie encerclée), pupille et polynômes de Zernike, détrend,
