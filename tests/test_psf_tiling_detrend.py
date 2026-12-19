@@ -91,13 +91,12 @@ def test_supersampled_coverage_supersample_one_matches_direct_evaluation():
 def test_annular_airy_contre_psf_de_pupille():
     from eoqual.core.optics.mtf import diffraction_mtf
     from eoqual.core.optics.psf import AIRY_FIRST_ZERO, annular_airy, mtf_from_psf
-    from eoqual.core.optics.pupil import annular_pupil, polar_grid, psf_from_phase
+    from eoqual.core.optics.pupil import psf_from_phase, pupil_mask
 
     npix, d_px = 512, 128                       # λ/D = 4 px
-    rho, _ = polar_grid(npix, d_px)
     r = np.arange(0, 25.0)
     for eps in (0.0, 0.4):
-        mask = annular_pupil(rho, eps)
+        mask = pupil_mask((npix, npix), d_px // 2, obscuration=eps, supersample=1)
         psf = psf_from_phase(np.zeros_like(mask), mask)
         cut = psf[npix // 2, npix // 2:npix // 2 + 25] / psf[npix // 2, npix // 2]
         model = annular_airy(r, AIRY_FIRST_ZERO * npix / d_px, eps)

@@ -1,5 +1,6 @@
 """
-Pupille et front d'onde : grille polaire, pupille annulaire, polynômes de
+Pupille et front d'onde : grille polaire, pupille annulaire, masque de
+pupille de télescope (obturation, araignées, bords anti-crénelés), polynômes de
 Zernike (indexation et normalisation de Noll, noms usuels), base
 orthonormée sur une pupille réelle (Gram-Schmidt), PSF de diffraction
 d'une phase de pupille.
@@ -42,7 +43,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 __all__ = [
-    "NOLL_NAMES", "polar_grid", "annular_pupil", "noll_indices", "zernike_radial", "zernike",
+    "NOLL_NAMES", "polar_grid", "annular_pupil", "pupil_mask", "noll_indices", "zernike_radial", "zernike",
     "zernike_basis", "OrthonormalBasis", "orthonormalize", "phase_from_coefficients",
     "psf_from_phase",
 ]
@@ -94,6 +95,12 @@ def annular_pupil(rho: NDArray[np.floating], obscuration: float = 0.0) -> NDArra
     Masque binaire d'une pupille circulaire (``obscuration = 0``) ou
     annulaire : ``obscuration ≤ rho ≤ 1``.
 
+    .. deprecated::
+        Utiliser :func:`pupil_mask`, générateur unique de pupille d'EOQual :
+        ``pupil_mask((N, N), aperture_px // 2, obscuration=ε,
+        supersample=1)`` donne le même masque que
+        ``annular_pupil(polar_grid(N, aperture_px)[0], ε)``.
+
     Parameters
     ----------
     rho : NDArray
@@ -102,9 +109,121 @@ def annular_pupil(rho: NDArray[np.floating], obscuration: float = 0.0) -> NDArra
         Rapport du diamètre de l'obturation centrale à celui de la pupille,
         dans [0, 1[.
     """
+    import warnings
+
+    warnings.warn("annular_pupil est obsolète : utiliser pupil_mask (générateur unique de pupille).",
+                  DeprecationWarning, stacklevel=2)
     if not 0.0 <= obscuration < 1.0:
         raise ValueError(f"obscuration doit être dans [0, 1[, reçu {obscuration}.")
     return ((rho <= 1.0) & (rho >= obscuration)).astype(np.float64)
+
+
+def pupil_mask(
+    shape: tuple[int, int],
+    radius: float,
+    *,
+    center: tuple[float, float] | None = None,
+    obscuration: float = 0.0,
+    spiders: int = 0,
+    spider_width: float = 0.0,
+    spider_angle: float = 0.0,
+    supersample: int = 4,
+    spider_supersample: int | None = None,
+) -> NDArray[np.float64]:
+    """
+    Transmission d'une pupille de télescope : disque de rayon ``radius``
+    [px], obturation centrale et bras d'araignée, bords anti-crénelés.
+
+    Chaque pixel vaut la fraction de sa surface dans la pupille, calculée
+    sur ``supersample × supersample`` sous-pixels
+    (:func:`eoqual.core.optics.psf.supersampled_coverage`) : un bras fin ou
+    un bord ne dépend pas de l'alignement sous-pixel de la grille.
+
+    Les bras sont des **demi-droites** partant du centre (comme les
+    supports d'un miroir secondaire), ``spiders`` bras régulièrement
+    répartis, le premier à l'angle ``spider_angle`` (même convention que
+    ``theta`` de :func:`polar_grid` : depuis l'axe des colonnes vers
+    l'axe des lignes). Un nombre impair de bras rend la pupille non
+    centrosymétrique.
+
+    Parameters
+    ----------
+    shape : tuple[int, int]
+        Taille ``(H, W)`` de la grille.
+    radius : float
+        Rayon de la pupille [px] (réel).
+    center : tuple[float, float], optional
+        Centre ``(y0, x0)`` [px] ; défaut ``(H // 2, W // 2)``, convention
+        de ``np.fft.fftshift`` comme :func:`polar_grid`.
+    obscuration : float, default 0
+        Rapport du diamètre de l'obturation centrale à celui de la pupille,
+        dans [0, 1[.
+    spiders : int, default 0
+        Nombre de bras d'araignée.
+    spider_width : float, default 0
+        Largeur **totale** d'un bras, en fraction du **diamètre** de la
+        pupille.
+    spider_angle : float, default 0
+        Angle du premier bras [rad].
+    supersample : int, default 4
+        Sous-pixels par côté ; 1 donne un masque binaire.
+    spider_supersample : int, optional
+        Sous-pixels par côté pour les seuls bras ; défaut : ``supersample``
+        (contour et bras évalués ensemble). Une valeur différente évalue
+        les bras à part et multiplie : transmission du contour × (1 −
+        couverture des bras). Sert à garder un contour binaire, assez
+        précis pour une grande pupille, avec des bras fins anti-crénelés,
+        dont la transmission binaire dépendrait de l'alignement
+        sous-pixel de la grille.
+
+    Returns
+    -------
+    NDArray
+        Transmission dans [0, 1], forme ``shape``.
+
+    Examples
+    --------
+    >>> m = pupil_mask((64, 64), 30.0, obscuration=0.3, spiders=4, spider_width=0.02)
+    >>> m.shape, float(m.max())
+    ((64, 64), 1.0)
+    """
+    from .psf import supersampled_coverage
+
+    if radius <= 0:
+        raise ValueError(f"radius doit être strictement positif, reçu {radius}.")
+    if not 0.0 <= obscuration < 1.0:
+        raise ValueError(f"obscuration doit être dans [0, 1[, reçu {obscuration}.")
+    if spiders < 0 or spider_width < 0:
+        raise ValueError("spiders et spider_width doivent être positifs ou nuls.")
+    if spider_supersample is None:
+        spider_supersample = supersample
+    if supersample < 1 or spider_supersample < 1:
+        raise ValueError("supersample et spider_supersample doivent valoir au moins 1.")
+    if center is None:
+        center = (shape[0] // 2, shape[1] // 2)
+    half_width = spider_width * radius          # demi-largeur [px] = largeur × diamètre / 2
+    angles = spider_angle + 2 * np.pi * np.arange(spiders) / max(spiders, 1)
+    directions = [(np.cos(a), np.sin(a)) for a in angles] if spider_width > 0 else []
+
+    def contour(y, x):
+        r = np.hypot(y, x) / radius
+        return (r <= 1.0) & (r >= obscuration)
+
+    def arms(y, x):
+        out = np.zeros(np.broadcast(y, x).shape, dtype=bool)
+        for cx, cy in directions:
+            along = x * cx + y * cy                  # abscisse le long du bras
+            across = np.abs(-x * cy + y * cx)        # distance à son axe
+            out |= (along > 0) & (across < half_width)
+        return out
+
+    shape, center = tuple(shape), tuple(center)
+    if not directions:
+        return supersampled_coverage(contour, shape, center, supersample)
+    if spider_supersample == supersample:
+        return supersampled_coverage(lambda y, x: contour(y, x) & ~arms(y, x), shape, center, supersample)
+    return (supersampled_coverage(contour, shape, center, supersample)
+            * (1.0 - supersampled_coverage(arms, shape, center, spider_supersample)))
 
 
 def noll_indices(j: int) -> tuple[int, int]:

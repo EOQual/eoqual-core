@@ -4,7 +4,7 @@ import pytest
 from scipy.linalg import solve_triangular
 
 from eoqual.core.optics.pupil import (
-    NOLL_NAMES, annular_pupil, noll_indices, orthonormalize, polar_grid, zernike_basis,
+    NOLL_NAMES, noll_indices, orthonormalize, polar_grid, pupil_mask, zernike_basis,
 )
 from eoqual.core.optics.wavefront import wavefront_rms
 
@@ -24,7 +24,7 @@ def test_noms_de_noll_coherents_avec_les_indices():
 
 def _grid(obscuration, nterms=15, npix=257):
     rho, theta = polar_grid(npix, npix - 1)
-    mask = annular_pupil(rho, obscuration)
+    mask = pupil_mask((npix, npix), (npix - 1) // 2, obscuration=obscuration, supersample=1)
     return zernike_basis(nterms, rho=rho, theta=theta), mask
 
 

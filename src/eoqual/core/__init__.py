@@ -21,7 +21,7 @@ Les modules s'importent par leur chemin complet :
 >>> from eoqual.core.optics.mtf import diffraction_mtf
 """
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 __title__ = "eoqual.core"
 __description__ = "Shared numerical building blocks for EOQual modules"
 __url__ = "https://github.com/EOQual/eoqual-core"

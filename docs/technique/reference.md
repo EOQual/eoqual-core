@@ -13,7 +13,7 @@ chemin complet (`from eoqual.core.optics.mtf import diffraction_mtf`) :
 
 | Sous-paquet | Module | Fonctions | Section |
 |---|---|---|---|
-| `optics` | `pupil` | `NOLL_NAMES`, `polar_grid`, `annular_pupil`, `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `orthonormalize` (`OrthonormalBasis`), `phase_from_coefficients`, `psf_from_phase` | §2.1 |
+| `optics` | `pupil` | `NOLL_NAMES`, `polar_grid`, `pupil_mask`, `annular_pupil` (obsolète), `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `orthonormalize` (`OrthonormalBasis`), `phase_from_coefficients`, `psf_from_phase` | §2.1 |
 | | `psf` | `airy_psf`, `airy_radius_px`, `annular_airy`, `integrated_profile`, `supersampled_coverage`, `strehl_ratio`, `radial_profile`, `encircled_energy`, `mtf_from_psf` | §2.2 |
 | | `mtf` | `diffraction_mtf`, `pixel_mtf`, `motion_mtf`, `gaussian_mtf`, `jitter_mtf`, `disk_mtf`, `gaussian_sigma_for_mtf`, `cutoff_frequency`, `q_parameter` | §2.3 |
 | | `wavefront` | `wavefront_to_phase`, `phase_to_wavefront`, `focal_shift_to_defocus`, `defocus_to_focal_shift`, `defocus_to_pv`, `pv_to_defocus`, `marechal_strehl`, `rms_from_strehl`, `wavefront_rms` | §2.5 |
@@ -71,8 +71,29 @@ phase) et eoqual-deconvolution (PSF paramétrique de `blind_optics`).
   et celui de la PSF tombent sur le même pixel ; `rho = 1` au bord d'une
   ouverture de diamètre `aperture_px` (rayon `aperture_px // 2`), non
   borné à 1 (un masque se définit par `rho <= 1`).
-- **Pupille** (`annular_pupil`) : `ε ≤ rho ≤ 1`, `ε` rapport des
-  diamètres de l'obturation centrale et de la pupille.
+- **Pupille de télescope** (`pupil_mask`), **générateur unique de
+  pupille d'EOQual** (eoqual-deconvolution, eoqual-phaseretrieval et
+  eoqual-measure en tirent tous leurs masques) : disque de rayon réel
+  `radius` [px], obturation centrale et bras d'araignée, centre `N // 2`
+  par défaut. Chaque pixel vaut la fraction de sa surface dans la pupille
+  (`supersampled_coverage`, `supersample` sous-pixels par côté, 4 par
+  défaut) : un bras fin ou un bord ne dépend pas de l'alignement
+  sous-pixel de la grille. Les bras sont des **demi-droites** issues du
+  centre, `spiders` bras régulièrement répartis à partir de
+  `spider_angle` (convention de `theta`), de largeur totale
+  `spider_width` en fraction du **diamètre** ; un nombre impair de bras
+  rend la pupille non centrosymétrique (ce qui modifie les ambiguïtés de
+  signe de la récupération de phase). Tests : nombre de bras compté sur
+  un cercle (3, 4 et 6) ; surface égale à celle de l'anneau moins `n`
+  rectangles `spider_width · D × R(1 − ε)` à 0,2 % près ; avec
+  `supersample = 1`, identique à `annular_pupil` ; centrosymétrie exacte
+  à 4 bras, rompue à 3. Avec `spider_supersample` différent de
+  `supersample`, les bras sont évalués à part et la transmission vaut
+  contour × (1 − couverture des bras) : c'est ainsi qu'eoqual-phaseretrieval
+  garde un contour binaire (`supersample=1`) et des bras anti-crénelés.
+- `annular_pupil` (masque binaire `ε ≤ rho ≤ 1` sur `polar_grid`) est
+  obsolète (`DeprecationWarning`) : `pupil_mask((N, N), aperture_px // 2,
+  obscuration=ε, supersample=1)` donne le même masque.
 - **Zernike** (Noll 1976) : `Z_j = N_n^m R_n^|m|(ρ) · {cos, sin}(|m|θ)`,
   `R_n^m(ρ) = Σ_k (−1)^k (n−k)! / (k! ((n+m)/2−k)! ((n−m)/2−k)!) ρ^(n−2k)`,
   normalisation `N = √(n+1)` (`m = 0`) ou `√(2(n+1))` : chaque mode a une
@@ -264,7 +285,7 @@ $(D_\text{px}/N)\,\lambda/D$, et une FTM de coupure $D_\text{px}/N$
 cycles par pixel de cette PSF. Pour une optique de facteur $Q$ échantillonnée
 au pas du détecteur, choisir $N/D_\text{px} = Q$. Le test
 `test_chain_pupil_psf_otf_matches_diffraction_mtf` vérifie la chaîne
-`polar_grid` → `annular_pupil` → `psf_from_phase` → `psf2otf` contre
+`pupil_mask` → `psf_from_phase` → `psf2otf` contre
 `diffraction_mtf` (ε = 0 ; 0,2 ; 0,35) à 2·10⁻³ près.
 
 **Pupille obstruée.** Les modes de Zernike ne sont orthonormés que sur le

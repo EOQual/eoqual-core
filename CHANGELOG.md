@@ -2,6 +2,20 @@
 
 ## Version History
 
+0.8.0 (2026-12-19)
+
+:   -   `optics.pupil.pupil_mask` : transmission d'une pupille de
+        télescope (disque de rayon réel, obturation centrale, bras
+        d'araignée en demi-droites issues du centre, largeur en fraction
+        du diamètre), bords anti-crénelés par couverture sous-pixel.
+        `spider_supersample` : bras anti-crénelés à part d'un contour
+        binaire. Générateur unique de pupille d'EOQual
+        (`eoqual.deconvolution.psf.optical_psf`,
+        `eoqual.phaseretrieval.pupil.PupilGenerator`,
+        `eoqual.measure.synthetic.SyntheticPSF`).
+    -   `optics.pupil.annular_pupil` obsolète (`DeprecationWarning`) :
+        `pupil_mask(..., supersample=1)` donne le même masque.
+
 0.7.0 (2026-12-19)
 
 :   -   `optics.wavefront` (nouveau module) : formules de passage du front

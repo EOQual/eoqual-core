@@ -4,7 +4,8 @@ import pytest
 
 from eoqual.core.optics.psf import airy_psf, encircled_energy
 from eoqual.core.optics.pupil import (
-    annular_pupil, noll_indices, phase_from_coefficients, polar_grid, psf_from_phase, zernike, zernike_basis,
+    annular_pupil, noll_indices, phase_from_coefficients, polar_grid, psf_from_phase, pupil_mask, zernike,
+    zernike_basis,
 )
 
 
@@ -40,18 +41,19 @@ def test_matches_poppy():
                                poppy.zernike_basis(15, rho=rho, theta=theta, outside=0.0), atol=1e-12)
 
 
-def test_annular_pupil():
+def test_annular_pupil_obsolete():
     rho, _ = polar_grid(129, 128)
-    full, ring = annular_pupil(rho), annular_pupil(rho, 0.3)
+    with pytest.warns(DeprecationWarning):
+        full, ring = annular_pupil(rho), annular_pupil(rho, 0.3)
     assert ring.sum() / full.sum() == pytest.approx(1 - 0.3**2, rel=0.02)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError), pytest.warns(DeprecationWarning):
         annular_pupil(rho, 1.0)
 
 
 def test_psf_from_phase_airy_and_marechal():
     n, d = 512, 64                                   # 8 pixels par λ/D
     rho, theta = polar_grid(n, d)
-    mask = annular_pupil(rho)
+    mask = pupil_mask((n, n), d // 2, supersample=1)
     psf0 = psf_from_phase(np.zeros((n, n)), mask)
     assert psf0.sum() == pytest.approx(1.0)
     assert np.unravel_index(psf0.argmax(), psf0.shape) == (n // 2, n // 2)
@@ -67,3 +69,64 @@ def test_psf_from_phase_airy_and_marechal():
     phase = phase_from_coefficients(np.array([0, 0, 0, 2 * np.pi * 0.05]), basis, mask)
     strehl = psf_from_phase(phase, mask).max() / psf0.max()
     assert strehl == pytest.approx(np.exp(-(2 * np.pi * 0.05) ** 2), abs=0.01)
+
+
+def _arms_on_ring(mask, radius, frac=0.7):
+    th = np.linspace(0, 2 * np.pi, 7200, endpoint=False)
+    c = mask.shape[0] // 2
+    y = np.round(c + frac * radius * np.sin(th)).astype(int)
+    x = np.round(c + frac * radius * np.cos(th)).astype(int)
+    blocked = mask[y, x] < 0.5
+    return int(np.sum(blocked & ~np.roll(blocked, 1)))
+
+
+@pytest.mark.parametrize("n", [3, 4, 6])
+def test_pupil_mask_nombre_de_bras_et_surface(n):
+    from eoqual.core.optics.pupil import pupil_mask
+
+    radius, eps, width = 120.0, 0.3, 0.02
+    m = pupil_mask((256, 256), radius, obscuration=eps, spiders=n, spider_width=width)
+    # demi-droites : n bras, pas 2n
+    assert _arms_on_ring(m, radius) == n
+    # surface : anneau moins n rectangles de largeur width·D sur R(1 − ε)
+    expected = np.pi * radius**2 * (1 - eps**2) - n * width * 2 * radius * radius * (1 - eps)
+    assert m.sum() == pytest.approx(expected, rel=2e-3)
+
+
+def test_pupil_mask_sans_bras_et_symetries():
+    from eoqual.core.optics.pupil import pupil_mask
+
+    plain = pupil_mask((128, 128), 60.0, obscuration=0.25)
+    # anneau anti-crénelé : surface de l'anneau continu
+    assert plain.sum() == pytest.approx(np.pi * 60.0**2 * (1 - 0.25**2), rel=1e-3)
+    # binaire avec supersample = 1 : même masque que annular_pupil sur polar_grid (rayon entier)
+    rho, _ = polar_grid(128, 120)
+    with pytest.warns(DeprecationWarning):
+        np.testing.assert_array_equal(pupil_mask((128, 128), 60.0, obscuration=0.25, supersample=1),
+                                      annular_pupil(rho, 0.25))
+    # centrosymétrie autour de N // 2 : vraie pour 4 bras, fausse pour 3
+    four = pupil_mask((129, 129), 60.0, obscuration=0.3, spiders=4, spider_width=0.03)
+    np.testing.assert_allclose(four, four[::-1, ::-1], atol=1e-12)
+    three = pupil_mask((129, 129), 60.0, obscuration=0.3, spiders=3, spider_width=0.03)
+    assert np.abs(three - three[::-1, ::-1]).max() > 0.5
+    with pytest.raises(ValueError):
+        pupil_mask((16, 16), 0.0)
+    with pytest.raises(ValueError):
+        pupil_mask((16, 16), 8.0, obscuration=1.0)
+
+
+def test_pupil_mask_bras_anti_crenneles_contour_binaire():
+    from eoqual.core.optics.pupil import pupil_mask
+
+    kw = dict(obscuration=0.3, spiders=4, spider_width=0.02)
+    m = pupil_mask((128, 128), 60.0, supersample=1, spider_supersample=8, **kw)
+    contour = pupil_mask((128, 128), 60.0, obscuration=0.3, supersample=1)
+    # hors des bras, contour binaire inchangé ; sur les bras, transmission graduée
+    arms = pupil_mask((128, 128), 60.0, supersample=8, **kw) < pupil_mask((128, 128), 60.0, obscuration=0.3,
+                                                                       supersample=8)
+    np.testing.assert_array_equal(m[~arms], contour[~arms])
+    assert np.any((m > 0) & (m < 1))
+    assert set(np.unique(contour)) <= {0.0, 1.0}
+    # même spider_supersample que supersample : évaluation conjointe, identique au défaut
+    np.testing.assert_array_equal(pupil_mask((64, 64), 30.0, supersample=4, spider_supersample=4, **kw),
+                                  pupil_mask((64, 64), 30.0, **kw))

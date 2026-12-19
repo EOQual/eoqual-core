@@ -129,8 +129,8 @@ def test_chain_pupil_psf_otf_matches_diffraction_mtf(npix, aperture, eps):
     from eoqual.core.fourier.kernel import psf2otf
     from eoqual.core.optics import pupil
 
-    rho, _ = pupil.polar_grid(npix, aperture)
-    h = pupil.psf_from_phase(np.zeros((npix, npix)), pupil.annular_pupil(rho, eps))
+    mask = pupil.pupil_mask((npix, npix), aperture // 2, obscuration=eps, supersample=1)
+    h = pupil.psf_from_phase(np.zeros((npix, npix)), mask)
     otf = np.abs(psf2otf(h, (npix, npix)))[0, : npix // 2]
     f = np.arange(npix // 2) / npix
     assert np.max(np.abs(otf - mtf.diffraction_mtf(f, cutoff=aperture / npix, obstruction=eps))) < 2e-3

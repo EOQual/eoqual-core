@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from eoqual.core.optics.pupil import annular_pupil, polar_grid, zernike
+from eoqual.core.optics.pupil import polar_grid, pupil_mask, zernike
 from eoqual.core.optics.wavefront import (
     defocus_to_focal_shift, defocus_to_pv, focal_shift_to_defocus, marechal_strehl, phase_to_wavefront,
     pv_to_defocus, rms_from_strehl, wavefront_rms, wavefront_to_phase,
@@ -52,12 +52,12 @@ def test_marechal_et_inverse():
 
 def test_rms_disque_plein_et_pupille_annulaire():
     rho, theta = polar_grid(513, 512)
-    full = annular_pupil(rho)
+    full = pupil_mask((513, 513), 256, supersample=1)
     w = 0.1 * zernike(4, rho, theta) + 0.05 * zernike(11, rho, theta)
     # Disque plein : √(Σ a²), à l'échantillonnage près.
     assert wavefront_rms(w, full) == pytest.approx(np.hypot(0.1, 0.05), rel=5e-3)
     # Pupille annulaire : l'écart vrai est l'écart-type de la carte sur l'anneau.
-    ring = annular_pupil(rho, 0.5)
+    ring = pupil_mask((513, 513), 256, obscuration=0.5, supersample=1)
     assert wavefront_rms(w, ring) == pytest.approx(np.std(w[ring > 0]), rel=1e-12)
     # Défocalisation seule sur l'anneau : écart RMS a4 (1 − ε²), pas a4.
     defocus = 0.1 * zernike(4, rho, theta)
