@@ -1,10 +1,10 @@
-"""Tests de eoqual.core.kernel, eoqual.core.noise et eoqual.core.psf.integrated_profile."""
+"""Tests de eoqual.core.fourier.kernel, eoqual.core.estimation.noise et eoqual.core.optics.psf.integrated_profile."""
 import numpy as np
 import pytest
 
-from eoqual.core.kernel import convolve_circular, psf2otf
-from eoqual.core.psf import airy_radius_px, integrated_profile
-from eoqual.core.noise import estimate_noise_sigma, finest_diagonal_detail
+from eoqual.core.fourier.kernel import convolve_circular, psf2otf
+from eoqual.core.optics.psf import airy_radius_px, integrated_profile
+from eoqual.core.estimation.noise import estimate_noise_sigma, finest_diagonal_detail
 
 
 def test_psf2otf_symmetric_kernel_is_real_and_dc_one():

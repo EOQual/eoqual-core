@@ -213,7 +213,7 @@ def supersampled_coverage(
         Centre ``(y0, x0)`` en coordonnées pixel (pixel ``(0, 0)`` en haut
         à gauche) — à la charge de l'appelant pour rester cohérent avec sa
         propre convention de centrage (p. ex. ``(n - 1) / 2`` ou ``n //
-        2``, voir ``eoqual.core.kernel`` sur ce point).
+        2``, voir ``eoqual.core.fourier.kernel`` sur ce point).
     supersample : int, default 8
         Facteur de sous-échantillonnage par dimension (``supersample**2``
         sous-pixels moyennés par pixel de sortie).

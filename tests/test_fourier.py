@@ -1,8 +1,8 @@
-"""Tests de eoqual.core.fourier."""
+"""Tests de eoqual.core.fourier.transform."""
 import numpy as np
 import pytest
 
-from eoqual.core.fourier import boundary_jump, dequantize, frequencies, perdecomp, spectrum, translate
+from eoqual.core.fourier.transform import boundary_jump, dequantize, frequencies, perdecomp, spectrum, translate
 
 
 def _periodic_laplacian(a):

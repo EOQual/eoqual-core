@@ -1,6 +1,6 @@
 # Note technique : transformée de Fourier d'une image, décomposition périodique, déquantification et indice de netteté
 
-*eoqual-core. Code : [`eoqual.core.fourier`](https://github.com/EOQual/eoqual-core/blob/main/src/eoqual/core/fourier.py) (TFD, décomposition périodique, translation, déquantification) ; l'indice de netteté SI est un indicateur et vit dans eoqual-metrics (`eoqual.metrics.nr.sharpness.backends.phase.sharpness_index`). Tests : [`tests/test_fourier.py`](https://github.com/EOQual/eoqual-core/blob/main/tests/test_fourier.py) et, pour le SI, `tests/test_sharpness_index.py` d'eoqual-metrics. Illustrations : [`examples/TF_image_demo.ipynb`](https://github.com/EOQual/eoqual-core/blob/main/examples/TF_image_demo.ipynb).*
+*eoqual-core. Code : [`eoqual.core.fourier.transform`](https://github.com/EOQual/eoqual-core/blob/main/src/eoqual/core/fourier/transform.py) (TFD, décomposition périodique, translation, déquantification) ; l'indice de netteté SI est un indicateur et vit dans eoqual-metrics (`eoqual.metrics.nr.sharpness.backends.phase.sharpness_index`). Tests : [`tests/test_fourier.py`](https://github.com/EOQual/eoqual-core/blob/main/tests/test_fourier.py) et, pour le SI, `tests/test_sharpness_index.py` d'eoqual-metrics. Illustrations : [`examples/TF_image_demo.ipynb`](https://github.com/EOQual/eoqual-core/blob/main/examples/TF_image_demo.ipynb).*
 
 ---
 
@@ -186,7 +186,7 @@ Le SI est très sensible (un demi-pixel de flou suffit) et décroît avec le flo
 ## 7. Utilisation
 
 ```python
-from eoqual.core.fourier import perdecomp, dequantize, translate, spectrum, frequencies
+from eoqual.core.fourier.transform import perdecomp, dequantize, translate, spectrum, frequencies
 from eoqual.metrics.nr.sharpness.backends.phase.sharpness_index import (
     sharpness_index, sharpness_stats)   # eoqual-metrics
 

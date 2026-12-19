@@ -2,31 +2,26 @@
 eoqual.core — Briques numériques communes aux modules EOQual.
 
 Fonctions pures sur tableaux, sans entrées/sorties ni visualisation,
-dépendant seulement de numpy et scipy :
+dépendant seulement de numpy et scipy, classées en sous-paquets :
 
-- :mod:`eoqual.core.fourier` : TFD sans artefacts de bord (décomposition
-  périodique + lisse), translation sous-pixel, déquantification ;
-- :mod:`eoqual.core.edge`    : profil de bord → ESF → LSF → MTF, MTF50,
-  FWHM, RER ;
-- :mod:`eoqual.core.bayer`   : motifs de Bayer, plans, masques ;
-- :mod:`eoqual.core.psf`     : Airy, profils intégrés sur le pixel,
-  Strehl, profil radial, énergie encerclée ;
-- :mod:`eoqual.core.pupil`   : grille polaire, pupille annulaire,
-  polynômes de Zernike (Noll), PSF d'une phase de pupille ;
-- :mod:`eoqual.core.kernel`  : fonction de transfert (``psf2otf``),
-  convolution circulaire ;
-- :mod:`eoqual.core.noise`   : écart-type d'un bruit blanc (Donoho &
-  Johnstone) ;
-- :mod:`eoqual.core.detrend` : retrait d'un plan avant mesure ;
-- :mod:`eoqual.core.tiling`  : découpage en tuiles.
+- :mod:`eoqual.core.optics`     : pupille et Zernike (``pupil``), PSF
+  (``psf``), FTM analytiques (``mtf``) ;
+- :mod:`eoqual.core.fourier.transform`    : TFD sans artefacts de bord
+  (``transform``), fonction de transfert d'un noyau (``kernel``) ;
+- :mod:`eoqual.core.estimation` : FTM par bord (``edge``), niveau de bruit
+  (``noise``) ;
+- :mod:`eoqual.core.sensor`     : mosaïques de Bayer (``bayer``) ;
+- :mod:`eoqual.core.image`      : retrait de tendance (``detrend``),
+  tuiles (``tiling``).
 
-Les sous-modules s'importent directement :
+Les modules s'importent par leur chemin complet :
 
->>> from eoqual.core.fourier import perdecomp
->>> from eoqual.core.edge import frequency_at
+>>> from eoqual.core.fourier.transform import perdecomp
+>>> from eoqual.core.estimation.edge import frequency_at
+>>> from eoqual.core.optics.mtf import diffraction_mtf
 """
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 __title__ = "eoqual.core"
 __description__ = "Shared numerical building blocks for EOQual modules"
 __url__ = "https://github.com/EOQual/eoqual-core"
@@ -37,6 +32,6 @@ __email__ = "olivier.amram@free.fr"
 __license__ = "MIT"
 __copyright__ = "Copyright (c) 2026 Olivier Amram"
 
-from . import bayer, detrend, edge, fourier, kernel, noise, psf, pupil, tiling  # noqa: F401
+from . import estimation, fourier, image, optics, sensor  # noqa: F401
 
-__all__ = ["bayer", "detrend", "edge", "fourier", "kernel", "noise", "psf", "pupil", "tiling"]
+__all__ = ["estimation", "fourier", "image", "optics", "sensor"]

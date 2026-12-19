@@ -2,9 +2,44 @@
 
 ## Version History
 
-Non publié
+0.6.0 (2026-12-19)
 
-:   -   Documentation réorganisée : documents techniques dans
+:   -   **Rupture d'API** : modules classés en sous-paquets.
+        `optics` (`pupil`, `psf`, `mtf`), `fourier` (`transform`, ex
+        `fourier` ; `kernel`), `estimation` (`edge`, `noise`), `sensor`
+        (`bayer`), `image` (`detrend`, `tiling`). Fonctions inchangées,
+        seul le chemin d'import change, sans alias vers les anciens
+        chemins :
+
+        | Avant | Après |
+        |---|---|
+        | `eoqual.core.pupil` | `eoqual.core.optics.pupil` |
+        | `eoqual.core.psf` | `eoqual.core.optics.psf` |
+        | `eoqual.core.fourier` | `eoqual.core.fourier.transform` |
+        | `eoqual.core.kernel` | `eoqual.core.fourier.kernel` |
+        | `eoqual.core.edge` | `eoqual.core.estimation.edge` |
+        | `eoqual.core.noise` | `eoqual.core.estimation.noise` |
+        | `eoqual.core.bayer` | `eoqual.core.sensor.bayer` |
+        | `eoqual.core.detrend` | `eoqual.core.image.detrend` |
+        | `eoqual.core.tiling` | `eoqual.core.image.tiling` |
+
+    -   `optics.mtf` (nouveau module) : FTM analytiques — `diffraction_mtf`
+        (pupille circulaire, avec obstruction centrale d'après O'Neill
+        1956), `pixel_mtf`, `motion_mtf` (filé), `gaussian_mtf`,
+        `jitter_mtf`, `disk_mtf` (défocalisation géométrique),
+        `gaussian_sigma_for_mtf`, `cutoff_frequency`, `q_parameter`.
+        Regroupe les formules dupliquées dans eoqual-measure
+        (`quality.pixel_otf`, `diffraction_otf`, `q_parameter`,
+        `budget.models.motion_mtf`, `jitter_mtf`) et eoqual-resampling
+        (`mtf.pixel_mtf`, `diffraction_mtf`, `gaussian_mtf`), dont elles
+        reproduisent les valeurs à 3e-16 près.
+    -   Référence technique réorganisée par sous-paquet : tableau des
+        fonctions, conventions de centre et de grille de chaque brique,
+        passages entre pupille, PSF et FTM (avec test de la chaîne
+        `polar_grid` → `psf_from_phase` → `psf2otf` contre
+        `diffraction_mtf`), sections `fourier.kernel` et
+        `estimation.noise`.
+    -   Documentation réorganisée : documents techniques dans
         `docs/technique/`, publiés avec l'API et les notes de version
         par Sphinx et MyST (`docs/`). Les documents décrivent l'état
         présent ; ce qui change d'une version à l'autre est dans ce

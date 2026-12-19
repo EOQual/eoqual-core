@@ -6,7 +6,7 @@ d'une version à l'autre est dans les [notes de version](../changelog.md).
 
 | Document | Contenu |
 |---|---|
-| [Référence technique](reference.md) | Conventions et briques numériques communes : TFD, ESF → MTF, Bayer, PSF, pupille, détrend |
+| [Référence technique](reference.md) | Organisation en sous-paquets, conventions de centre et de grille ; optique (pupille et Zernike, PSF, FTM analytiques, passages entre elles), TFD et noyaux, FTM par bord et bruit, Bayer, détrend et tuiles |
 | [Transformée de Fourier d'une image](tf-image.md) | Décomposition périodique + lisse, déquantification, indice de netteté SI |
 
 ```{toctree}

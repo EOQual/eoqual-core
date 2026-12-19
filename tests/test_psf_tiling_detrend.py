@@ -1,10 +1,10 @@
-"""Tests de eoqual.core.psf, tiling et detrend."""
+"""Tests de eoqual.core.optics.psf, tiling et detrend."""
 import numpy as np
 import pytest
 
-from eoqual.core.detrend import fit_plane_residual
-from eoqual.core.psf import airy_psf, encircled_energy, radial_profile, strehl_ratio, supersampled_coverage
-from eoqual.core.tiling import grid_slices, tile_bounds, tile_slices
+from eoqual.core.image.detrend import fit_plane_residual
+from eoqual.core.optics.psf import airy_psf, encircled_energy, radial_profile, strehl_ratio, supersampled_coverage
+from eoqual.core.image.tiling import grid_slices, tile_bounds, tile_slices
 
 WAVELENGTH, DIAMETER = 0.5e-6, 0.1
 LAMBDA_OVER_D = WAVELENGTH / DIAMETER

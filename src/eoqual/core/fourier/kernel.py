@@ -1,7 +1,7 @@
 """
 Noyaux de convolution : fonction de transfert sur une grille FFT,
 convolution circulaire. Pour construire un noyau, voir
-:func:`eoqual.core.psf.integrated_profile` et :func:`eoqual.core.psf.airy_psf`.
+:func:`eoqual.core.optics.psf.integrated_profile` et :func:`eoqual.core.optics.psf.airy_psf`.
 
 Convention de centrage : le centre d'un noyau de forme ``(kh, kw)`` est
 le pixel ``(kh // 2, kw // 2)`` — le pixel central pour une taille
@@ -13,7 +13,7 @@ décalage de phase).
 La convolution circulaire suppose l'image périodique. C'est exact pour
 des données synthétiques construites ainsi (et la relation spectrale
 ``Y = H·X`` est alors exacte) ; sur une image réelle, traiter les bords
-avant (prolongement miroir, ou :func:`eoqual.core.fourier.perdecomp`).
+avant (prolongement miroir, ou :func:`eoqual.core.fourier.transform.perdecomp`).
 """
 from __future__ import annotations
 

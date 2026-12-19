@@ -2,9 +2,36 @@
 
 Principe, conventions et limites de chaque brique. Le code de chaque
 fonction porte le détail (docstrings) ; ce document donne la vue
-d'ensemble et les pièges.
+d'ensemble, les relations entre briques et les pièges.
 
-## 1. Conventions communes
+## 1. Organisation et conventions communes
+
+### 1.1 Sous-paquets
+
+Les modules sont classés en cinq sous-paquets et s'importent par leur
+chemin complet (`from eoqual.core.optics.mtf import diffraction_mtf`) :
+
+| Sous-paquet | Module | Fonctions | Section |
+|---|---|---|---|
+| `optics` | `pupil` | `polar_grid`, `annular_pupil`, `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `phase_from_coefficients`, `psf_from_phase` | §2.1 |
+| | `psf` | `airy_psf`, `airy_radius_px`, `integrated_profile`, `supersampled_coverage`, `strehl_ratio`, `radial_profile`, `encircled_energy` | §2.2 |
+| | `mtf` | `diffraction_mtf`, `pixel_mtf`, `motion_mtf`, `gaussian_mtf`, `jitter_mtf`, `disk_mtf`, `gaussian_sigma_for_mtf`, `cutoff_frequency`, `q_parameter` | §2.3 |
+| `fourier` | `transform` | `perdecomp`, `translate`, `dequantize`, `frequencies`, `spectrum`, `boundary_jump` | §3.1 |
+| | `kernel` | `psf2otf`, `convolve_circular` | §3.2 |
+| `estimation` | `edge` | `bin_profile`, `esf_to_lsf`, `lsf_to_mtf`, `derivative_correction`, `pixel_aperture_correction`, `mtf_at`, `frequency_at`, `fwhm`, `rer` | §4.1 |
+| | `noise` | `estimate_noise_sigma`, `finest_diagonal_detail` | §4.2 |
+| `sensor` | `bayer` | `BAYER_PATTERNS`, `BAYER_SAMPLING_FACTOR`, `bayer_offsets`, `bayer_masks`, `extract_bayer_planes` | §5 |
+| `image` | `detrend` | `fit_plane_residual` | §6 |
+| | `tiling` | `tile_bounds`, `tile_slices`, `grid_slices` | §6 |
+
+Un module va dans le sous-paquet de ce qu'il modélise (optique, capteur)
+ou de ce qu'il fait (transformée, estimation sur image, utilitaire
+d'image). Un sous-paquet n'importe pas les fonctions de ses modules :
+chaque fonction a un seul chemin. Une brique n'entre dans eoqual-core que
+si deux modules consommateurs au moins l'utilisent, et ne dépend que de
+numpy et scipy.
+
+### 1.2 Conventions
 
 - Images 2D `(M, N)`, indices `(ligne, colonne)`.
 - Fréquences en cycles par unité d'échantillonnage : cycles/pixel pour une
@@ -12,7 +39,204 @@ d'ensemble et les pièges.
 - MTF normalisées à 1 en fréquence nulle.
 - Aucune fonction ne modifie ses entrées.
 
-## 2. `fourier` — TFD d'image sans artefacts de bord
+### 1.3 Centres et grilles
+
+Les briques n'utilisent pas toutes le même centre ; c'est la première
+chose à vérifier quand deux résultats diffèrent d'un demi-pixel.
+
+| Brique | Centre | Remarque |
+|---|---|---|
+| `optics.pupil.polar_grid`, `psf_from_phase` | pixel `N // 2` | convention de `np.fft.fftshift` : pupille et PSF centrées sur le même pixel |
+| `optics.pupil.zernike_basis(nterms, npix)` sans grille | `(N − 1) / 2` | disque inscrit de poppy, reproduit à 1e-15 près ; passer `rho, theta` de `polar_grid` pour le centre `N // 2` |
+| `optics.psf.integrated_profile` | donné par l'appelant | le pixel `i` couvre `[i − 0.5, i + 0.5]` : centre entier = milieu d'un pixel |
+| `optics.psf.airy_psf`, `radial_profile`, `encircled_energy` | `(N − 1) / 2` | centre géométrique du cadre : entre deux pixels pour `N` pair. Une PSF issue de `psf_from_phase` (centre `N // 2`) se compare à `airy_psf` sur un cadre de taille impaire, où les deux centres coïncident |
+| `fourier.kernel.psf2otf` | pixel `(kh // 2, kw // 2)` du noyau, ramené à l'origine | noyau symétrique → fonction de transfert réelle |
+
+## 2. `optics` — pupille, PSF et FTM
+
+Trois descriptions d'une même optique : la **pupille** (amplitude et
+phase, §2.1), la **PSF** (réponse impulsionnelle dans le plan focal,
+§2.2) et la **FTM** (module de sa transformée de Fourier, §2.3). La
+§2.4 donne les passages de l'une à l'autre.
+
+### 2.1 `optics.pupil` — front d'onde et PSF de diffraction
+
+Utilisé par eoqual-phaseretrieval (modèle direct de la récupération de
+phase) et eoqual-deconvolution (PSF paramétrique de `blind_optics`).
+
+- **Grille** (`polar_grid`) : cadre `N × N` centré en `N // 2`, la
+  convention de `np.fft.fftshift`, si bien que le centre de la pupille
+  et celui de la PSF tombent sur le même pixel ; `rho = 1` au bord d'une
+  ouverture de diamètre `aperture_px` (rayon `aperture_px // 2`), non
+  borné à 1 (un masque se définit par `rho <= 1`).
+- **Pupille** (`annular_pupil`) : `ε ≤ rho ≤ 1`, `ε` rapport des
+  diamètres de l'obturation centrale et de la pupille.
+- **Zernike** (Noll 1976) : `Z_j = N_n^m R_n^|m|(ρ) · {cos, sin}(|m|θ)`,
+  `R_n^m(ρ) = Σ_k (−1)^k (n−k)! / (k! ((n+m)/2−k)! ((n−m)/2−k)!) ρ^(n−2k)`,
+  normalisation `N = √(n+1)` (`m = 0`) ou `√(2(n+1))` : chaque mode a une
+  valeur RMS de 1 sur le disque unité, si bien qu'un coefficient est
+  directement l'écart RMS de front d'onde qu'il apporte et que les écarts
+  s'ajoutent en quadrature (`σ_W² = Σ a_j²`, piston exclu). Indice
+  `j` pair : cosinus, impair : sinus ; `noll_indices` reproduit le
+  tableau 1 de Noll. `zernike_basis(nterms, npix)` sans grille explicite
+  utilise le disque inscrit centré en `(N − 1)/2` de poppy, qu'elle
+  reproduit à 1e-15 près (test) — la base d'eoqual-phaseretrieval reste
+  ainsi inchangée après le passage de poppy à ce module.
+- **PSF** (`psf_from_phase`) : `h = |TF(P · e^{iφ})|²`, somme 1, centrée
+  en `N // 2`. Une ouverture de `D_px` pixels dans un cadre de `N`
+  pixels donne un pixel focal de `(D_px/N) · λ/D` : `N = 2 D_px` est
+  l'échantillonnage de Nyquist. Validation : sans aberration, la tache
+  d'Airy analytique (`airy_psf`) à 1 % du pic près ; avec une
+  défocalisation de 0,05 onde RMS, le rapport de Strehl suit
+  l'approximation de Maréchal `exp(−(2πσ_W)²)` à 0,01 près.
+
+### 2.2 `optics.psf` — PSF de synthèse et qualité d'une PSF
+
+- `airy_psf` : PSF de diffraction d'une pupille circulaire non obturée,
+  somme 1, échelle donnée en rad/pixel.
+- `airy_radius_px` : rayon du premier anneau noir en pixels (`1.22 λ f /
+  (D p)`).
+- `integrated_profile` : profil (gaussien, Moffat, Airy) intégré sur la
+  surface de chaque pixel plutôt qu'échantillonné à son centre —
+  gaussien par la fonction d'erreur (exact), Moffat/Airy par
+  sur-échantillonnage. Même convention de centre pour les trois profils
+  (centre du pixel `i` en `i`).
+- `strehl_ratio` : rapport des pics. N'a de sens que si les deux PSF ont
+  même normalisation, même échantillonnage et même bande spectrale ; un
+  rapport > 1.02 émet un avertissement (incohérence, pas optique
+  « meilleure que la diffraction »).
+- `radial_profile` : moyenne par rayon entier.
+- `encircled_energy` : fraction de l'énergie dans un disque de rayon `r`
+  (somme des pixels dont le centre est dans le disque). Vérifié sur Airy :
+  0.838 au premier anneau noir (1.22 λ/D). Le fond doit être retiré
+  avant : un fond résiduel fausse la normalisation.
+
+
+#### `supersampled_coverage` — couverture sous-pixel d'une forme géométrique
+
+
+Évalue une fonction de forme `shape_func(y, x)` (vrai/faux ou une valeur)
+sur une grille `supersample` fois plus fine par pixel de sortie, puis
+moyenne chaque bloc `supersample x supersample` — un filtre boîte, donc
+la fraction de surface réellement couverte par la forme dans chaque
+pixel, plutôt que la valeur prise en son seul centre.
+
+Généralisation de deux implémentations privées, quasi identiques,
+trouvées chacune dans un module consommateur (règle des « deux modules
+au moins » du README) :
+
+- `eoqual.deconvolution.psf._supersampled` (disque de défocalisation,
+  filé linéaire — formes géométriques simples en espace image) ;
+- le besoin équivalent dans `eoqual.phaseretrieval.pupil.PupilGenerator`
+  pour adoucir le bord des bras d'araignée d'une pupille générée
+  analytiquement (contour principal et obstruction centrale non
+  concernés — voir ci-dessous).
+
+**Pourquoi le contour principal d'une pupille n'a pas besoin de ça, mais
+ses bras d'araignée si** (étude menée côté eoqual-phaseretrieval,
+§10.3 de sa documentation technique) :
+
+- un bord binaire (disque, anneau) converge vers la forme continue en
+  ~1/aperture_px : déjà < 0,3 % d'erreur de PSF dès 64 px d'ouverture, le
+  régime normal de ce code — pas de gain mesurable à en tirer ici ;
+- un bras d'araignée fin (largeur de l'ordre du pixel) n'a pas cette
+  marge : un seuillage binaire donne une largeur/transmission qui dépend
+  de façon quasi aléatoire de l'alignement sous-pixel de la grille — un
+  artefact purement numérique (la pupille physique ne « sait » pas où
+  elle tombe sur la grille), mesuré jusqu'à 2 % d'écart de PSF et 1,5 %
+  de Strehl rien qu'en déplaçant le masque d'une fraction de pixel, réduit
+  à 0,2 %/0,2 % avec `supersampled_coverage` (facteur ~10).
+
+### 2.3 `optics.mtf` — FTM analytiques
+
+Formules fermées des contributeurs élémentaires d'un système imageur,
+pour les modèles de budget, les vérités terrain synthétiques et les FTM
+cibles. Fréquences en cycles/pixel, longueurs en pixels, valeur 1 en
+fréquence nulle. La FTM d'une chaîne est le produit des FTM de ses
+contributeurs. Une FTM *mesurée* (bord incliné) relève de `edge`.
+
+| Fonction | Formule | Variable |
+|---|---|---|
+| `diffraction_mtf(f, cutoff, obstruction=0)` | $\frac{2}{\pi}\left[\arccos\nu - \nu\sqrt{1-\nu^2}\right]$, $\nu = f/f_c$ | radiale |
+| `pixel_mtf(f, fill_factor=1)` | $\operatorname{sinc}(c\,f)$ | par axe |
+| `motion_mtf(f, length)` | $\operatorname{sinc}(d\,f)$ | direction du mouvement |
+| `gaussian_mtf(f, sigma)`, `jitter_mtf` | $\exp(-2\pi^2\sigma^2 f^2)$ | radiale |
+| `disk_mtf(f, radius)` | $2 J_1(2\pi R f) / (2\pi R f)$ | radiale |
+
+avec $\operatorname{sinc}(x) = \sin(\pi x)/(\pi x)$.
+
+- **Coupure et Q.** `cutoff_frequency` donne $f_c = p/(\lambda N)$ en
+  cycles/pixel, `q_parameter` $Q = \lambda N / p$ (Fiete, 1999) : $f_c =
+  1/Q$. À $Q = 2$, la coupure optique tombe au Nyquist.
+- **Obstruction centrale.** La pupille annulaire est un disque de rayon 1
+  moins un disque de rayon $\varepsilon$. Son autocorrélation, à un
+  décalage $2\nu$, vaut $[A(1,1) + A(\varepsilon,\varepsilon) -
+  2A(1,\varepsilon)] / [\pi(1-\varepsilon^2)]$, où $A(r_1, r_2)$ est
+  l'aire commune de deux disques (O'Neill, 1956). L'obstruction abaisse
+  les moyennes fréquences et relève légèrement les hautes. Les bras
+  d'araignée ne sont pas modélisés : pour une pupille quelconque, passer
+  par `pupil.psf_from_phase` puis `kernel.psf2otf`.
+- **Séparabilité.** Le pixel carré et le filé agissent le long d'un axe :
+  FTM 2D du pixel $= $ `pixel_mtf(fx) * pixel_mtf(fy)` ; le filé ne touche
+  que la direction du mouvement (FTM 1 perpendiculairement).
+- **Filé et gigue.** Le filé est un mouvement régulier pendant
+  l'intégration (PSF en segment, FTM en sinc) ; la gigue est un
+  déplacement aléatoire rapide, supposé gaussien (FTM gaussienne).
+- **Signe.** Pixel, filé et disque ont des lobes négatifs (inversion de
+  contraste). Par défaut, ces fonctions renvoient le module (FTM) ;
+  `signed=True` donne l'OTF réelle, utile pour reconstruire une ESF ou
+  composer des contributeurs dont un seul est négatif.
+- **Disque.** Défocalisation *géométrique* (flou grand devant la tache de
+  diffraction), premier zéro à $0{,}610/R$. Une défocalisation faible se
+  modélise par une phase de pupille (`pupil`).
+- **Paramètres en tableau.** `length`, `sigma` et `radius` peuvent être
+  des tableaux, diffusés contre `f` (broadcasting numpy) : une FTM pour de
+  nombreux tirages d'un coup (Monte-Carlo). Le filé accepte une longueur
+  signée (sens du mouvement), sans effet sur la FTM.
+- **Inverse gaussienne.** `gaussian_sigma_for_mtf(value, f)` donne
+  $\sigma = \sqrt{-\ln(\text{value}) / (2\pi^2 f^2)}$, par exemple la
+  gaussienne qui vaut 0,3 au Nyquist.
+
+Validation (tests) : diffraction comparée à l'autocorrélation par FFT
+d'une pupille échantillonnée de 256 px de diamètre ($\varepsilon$ = 0 ;
+0,3 ; 0,5), écart < 5·10⁻³ ; filé et disque comparés à la TFD de leur
+PSF échantillonnée finement ; pixel à $2/\pi$ au Nyquist.
+
+### 2.4 Passages entre pupille, PSF et FTM
+
+| De | Vers | Brique | Relation |
+|---|---|---|---|
+| coefficients de Zernike $a_j$ [rad] | phase | `pupil.phase_from_coefficients` | $\varphi = \sum_j a_j Z_j$ ; écart RMS $\sigma_\varphi = \sqrt{\sum a_j^2}$ sur pupille pleine (base orthonormée) |
+| phase, pupille | PSF | `pupil.psf_from_phase` | $h = \lvert \mathrm{TF}(P\,e^{i\varphi}) \rvert^2$, somme 1 |
+| PSF | OTF | `kernel.psf2otf` | $H = \mathrm{TF}(h)$ sur la grille FFT ; FTM $= \lvert H \rvert$ |
+| pupille sans aberration | FTM | `mtf.diffraction_mtf` | autocorrélation de la pupille, forme fermée |
+| PSF | Strehl | `psf.strehl_ratio` | rapport des pics, Maréchal $S \approx e^{-\sigma_\varphi^2}$ |
+| optique (λ, N, p) | coupure, Q | `mtf.cutoff_frequency`, `mtf.q_parameter` | $f_c = p / (\lambda N) = 1/Q$ |
+
+**Échantillonnage du calcul par FFT.** Une ouverture de $D_\text{px}$
+pixels dans un cadre de $N$ pixels donne une PSF dont le pixel vaut
+$(D_\text{px}/N)\,\lambda/D$, et une FTM de coupure $D_\text{px}/N$
+cycles par pixel de cette PSF. Pour une optique de facteur $Q$ échantillonnée
+au pas du détecteur, choisir $N/D_\text{px} = Q$. Le test
+`test_chain_pupil_psf_otf_matches_diffraction_mtf` vérifie la chaîne
+`polar_grid` → `annular_pupil` → `psf_from_phase` → `psf2otf` contre
+`diffraction_mtf` (ε = 0 ; 0,2 ; 0,35) à 2·10⁻³ près.
+
+**Pupille obstruée.** Les modes de Zernike ne sont orthonormés que sur le
+disque plein. Sur une pupille annulaire, $\sqrt{\sum a_j^2}$ n'est plus
+l'écart RMS du front d'onde : le calculer sur les pixels de la pupille.
+
+**FTM analytique ou calculée.** `diffraction_mtf` suffit pour une
+pupille circulaire ou annulaire sans aberration ; une pupille quelconque
+(bras d'araignée, segments) ou aberrée passe par `psf_from_phase` puis
+`psf2otf`. La FTM du système est le produit de la FTM optique, de
+`pixel_mtf` et des contributeurs de mouvement (`motion_mtf`,
+`jitter_mtf`). Une FTM mesurée sur image relève de `estimation.edge`
+(§4.1).
+
+## 3. `fourier` — transformée de Fourier et noyaux
+
+### 3.1 `fourier.transform` — TFD d'image sans artefacts de bord
 
 **Problème.** La TFD suppose l'image périodique. Les bords opposés d'une
 image réelle ne se raccordent pas : le pavage du plan présente des
@@ -47,7 +271,25 @@ l'image.
 périodicité, de l'ordre des différences entre voisins pour une image bien
 raccordée.
 
-## 3. `edge` — du profil de bord à la MTF
+### 3.2 `fourier.kernel` — fonction de transfert d'un noyau
+
+- **`psf2otf(kernel, shape)`** : complète le noyau par des zéros jusqu'à
+  `shape`, ramène son centre `(kh // 2, kw // 2)` à l'origine par décalage
+  circulaire, puis prend la FFT. Fréquences dans l'ordre de
+  `np.fft.fftfreq` (zéro en `[0, 0]`). La fonction de transfert d'un noyau
+  symétrique est réelle. Erreur si le noyau dépasse `shape`.
+- **`convolve_circular(image, kernel)`** : `IFFT(FFT(image) · psf2otf)`,
+  partie réelle ; accepte une pile `(..., H, W)`. La relation spectrale $Y = H X$ est alors exacte, ce que
+  veulent les données synthétiques de déconvolution et de débruitage.
+
+La convolution circulaire suppose l'image périodique : sur une image
+réelle, traiter les bords d'abord (prolongement miroir ou `perdecomp`,
+§3.1). Pour construire un noyau : `optics.psf.integrated_profile`,
+`optics.psf.airy_psf` ou `optics.pupil.psf_from_phase`.
+
+## 4. `estimation` — mesures sur image
+
+### 4.1 `estimation.edge` — du profil de bord à la MTF
 
 Le module part d'un profil **déjà projeté** sur la normale au bord ; la
 détection du bord reste chez l'appelant.
@@ -81,7 +323,25 @@ loin du pic, repasse au-dessus du seuil (observé : 22 px au lieu de
 **RER** (Relative Edge Response, GIQE 5) : `ESF(c + 0.5) - ESF(c - 0.5)`
 sur une ESF normalisée dans [0, 1], sans FFT ni fenêtrage.
 
-## 4. `bayer` — motifs de Bayer
+### 4.2 `estimation.noise` — écart-type d'un bruit blanc
+
+Estimateur de Donoho et Johnstone (1994) : la sous-bande d'ondelettes
+diagonale la plus fine (`finest_diagonal_detail`, ondelette de Daubechies
+`db2`, prolongement symétrique) contient surtout du bruit ;
+`estimate_noise_sigma` renvoie la médiane des valeurs absolues de ses
+coefficients divisée par $\Phi^{-1}(3/4) \approx 0{,}6745$.
+
+- Mêmes conventions que `pywt.dwtn(..., "db2")` : même résultat que
+  `skimage.restoration.estimate_sigma` à 1e-15 près (test), sans
+  dépendre de PyWavelets.
+- Hypothèses : bruit additif, blanc, de variance uniforme. Pour un bruit
+  dépendant du signal ($\mathrm{Var} = a + bL$), l'estimation donne une
+  valeur moyenne sur l'image ; la modélisation par niveau relève
+  d'eoqual-measure.
+- Les textures très fines (de période proche de 2 pixels) passent dans la
+  sous-bande diagonale et font surestimer le bruit.
+
+## 5. `sensor.bayer` — motifs de Bayer
 
 Une seule table, `BAYER_PATTERNS`, donne la position de chaque composante
 dans le bloc 2x2 pour `RGGB`, `BGGR`, `GRBG`, `GBRG` (nom lu ligne par
@@ -100,93 +360,7 @@ pixel du plan, se convertissent par pixel physique en les multipliant par
 deux positions physiques : son décalage `bayer_offsets()["G"]` est une
 approximation à une fraction de pixel près.
 
-## 5. `psf` — qualité d'une PSF
-
-- `airy_psf` : PSF de diffraction d'une pupille circulaire non obturée,
-  somme 1, échelle donnée en rad/pixel.
-- `airy_radius_px` : rayon du premier anneau noir en pixels (`1.22 λ f /
-  (D p)`).
-- `integrated_profile` : profil (gaussien, Moffat, Airy) intégré sur la
-  surface de chaque pixel plutôt qu'échantillonné à son centre —
-  gaussien par la fonction d'erreur (exact), Moffat/Airy par
-  sur-échantillonnage. Même convention de centre pour les trois profils
-  (centre du pixel `i` en `i`).
-- `strehl_ratio` : rapport des pics. N'a de sens que si les deux PSF ont
-  même normalisation, même échantillonnage et même bande spectrale ; un
-  rapport > 1.02 émet un avertissement (incohérence, pas optique
-  « meilleure que la diffraction »).
-- `radial_profile` : moyenne par rayon entier.
-- `encircled_energy` : fraction de l'énergie dans un disque de rayon `r`
-  (somme des pixels dont le centre est dans le disque). Vérifié sur Airy :
-  0.838 au premier anneau noir (1.22 λ/D). Le fond doit être retiré
-  avant : un fond résiduel fausse la normalisation.
-
-### 5.1 `supersampled_coverage` — couverture sous-pixel d'une forme géométrique
-
-Évalue une fonction de forme `shape_func(y, x)` (vrai/faux ou une valeur)
-sur une grille `supersample` fois plus fine par pixel de sortie, puis
-moyenne chaque bloc `supersample x supersample` — un filtre boîte, donc
-la fraction de surface réellement couverte par la forme dans chaque
-pixel, plutôt que la valeur prise en son seul centre.
-
-Généralisation de deux implémentations privées, quasi identiques,
-trouvées chacune dans un module consommateur (règle des « deux modules
-au moins » du README) :
-
-- `eoqual.deconvolution.psf._supersampled` (disque de défocalisation,
-  filé linéaire — formes géométriques simples en espace image) ;
-- le besoin équivalent dans `eoqual.phaseretrieval.pupil.PupilGenerator`
-  pour adoucir le bord des bras d'araignée d'une pupille générée
-  analytiquement (contour principal et obstruction centrale non
-  concernés — voir ci-dessous).
-
-**Pourquoi le contour principal d'une pupille n'a pas besoin de ça, mais
-ses bras d'araignée si** (étude menée côté eoqual-phaseretrieval,
-§10.3 de sa documentation technique) :
-
-- un bord binaire (disque, anneau) converge vers la forme continue en
-  ~1/aperture_px : déjà < 0,3 % d'erreur de PSF dès 64 px d'ouverture, le
-  régime normal de ce code — pas de gain mesurable à en tirer ici ;
-- un bras d'araignée fin (largeur de l'ordre du pixel) n'a pas cette
-  marge : un seuillage binaire donne une largeur/transmission qui dépend
-  de façon quasi aléatoire de l'alignement sous-pixel de la grille — un
-  artefact purement numérique (la pupille physique ne « sait » pas où
-  elle tombe sur la grille), mesuré jusqu'à 2 % d'écart de PSF et 1,5 %
-  de Strehl rien qu'en déplaçant le masque d'une fraction de pixel, réduit
-  à 0,2 %/0,2 % avec `supersampled_coverage` (facteur ~10).
-
-## 6. `pupil` — front d'onde et PSF de diffraction
-
-Utilisé par eoqual-phaseretrieval (modèle direct de la récupération de
-phase) et eoqual-deconvolution (PSF paramétrique de `blind_optics`).
-
-- **Grille** (`polar_grid`) : cadre `N × N` centré en `N // 2`, la
-  convention de `np.fft.fftshift`, si bien que le centre de la pupille
-  et celui de la PSF tombent sur le même pixel ; `rho = 1` au bord d'une
-  ouverture de diamètre `aperture_px` (rayon `aperture_px // 2`), non
-  borné à 1 (un masque se définit par `rho <= 1`).
-- **Pupille** (`annular_pupil`) : `ε ≤ rho ≤ 1`, `ε` rapport des
-  diamètres de l'obturation centrale et de la pupille.
-- **Zernike** (Noll 1976) : `Z_j = N_n^m R_n^|m|(ρ) · {cos, sin}(|m|θ)`,
-  `R_n^m(ρ) = Σ_k (−1)^k (n−k)! / (k! ((n+m)/2−k)! ((n−m)/2−k)!) ρ^(n−2k)`,
-  normalisation `N = √(n+1)` (`m = 0`) ou `√(2(n+1))` : chaque mode a une
-  valeur RMS de 1 sur le disque unité, si bien qu'un coefficient est
-  directement l'écart RMS de front d'onde qu'il apporte et que les écarts
-  s'ajoutent en quadrature (`σ_W² = Σ a_j²`, piston exclu). Indice
-  `j` pair : cosinus, impair : sinus ; `noll_indices` reproduit le
-  tableau 1 de Noll. `zernike_basis(nterms, npix)` sans grille explicite
-  utilise le disque inscrit centré en `(N − 1)/2` de poppy, qu'elle
-  reproduit à 1e-15 près (test) — la base d'eoqual-phaseretrieval reste
-  ainsi inchangée après le passage de poppy à ce module.
-- **PSF** (`psf_from_phase`) : `h = |TF(P · e^{iφ})|²`, somme 1, centrée
-  en `N // 2`. Une ouverture de `D_px` pixels dans un cadre de `N`
-  pixels donne un pixel focal de `(D_px/N) · λ/D` : `N = 2 D_px` est
-  l'échantillonnage de Nyquist. Validation : sans aberration, la tache
-  d'Airy analytique (`airy_psf`) à 1 % du pic près ; avec une
-  défocalisation de 0,05 onde RMS, le rapport de Strehl suit
-  l'approximation de Maréchal `exp(−(2πσ_W)²)` à 0,01 près.
-
-## 7. `detrend` et `tiling`
+## 6. `image` — retrait de tendance et tuiles
 
 - `fit_plane_residual` : résidu après ajustement d'un plan par moindres
   carrés, pour ne pas compter un gradient d'éclairement comme du bruit.
@@ -194,8 +368,16 @@ phase) et eoqual-deconvolution (PSF paramétrique de `blind_optics`).
   dernière tuile alignée sur le bord ; `grid_slices` : grille `n x n`
   sans recouvrement (reste de la division ignoré).
 
-## 8. Bibliographie
+## 7. Bibliographie
 
+- J. W. Goodman, *Introduction to Fourier Optics*, 4e éd., W. H.
+  Freeman, 2017 (OTF d'une pupille circulaire limitée par la diffraction).
+- E. L. O'Neill, « Transfer function for an annular aperture », *JOSA*
+  46(4), 1956, p. 285-288, doi:10.1364/JOSA.46.000285.
+- R. D. Fiete, « Image quality and λFN/p for remote sensing systems »,
+  *Optical Engineering* 38(7), 1999, p. 1229-1240, doi:10.1117/1.602169.
+- D. L. Donoho, I. M. Johnstone, « Ideal spatial adaptation by wavelet
+  shrinkage », *Biometrika* 81(3), 1994, p. 425-455.
 - R. J. Noll, « Zernike polynomials and atmospheric turbulence », *JOSA*
   66(3), 1976, p. 207-211.
 - L. Moisan, « Periodic plus smooth image decomposition », *J. Math.

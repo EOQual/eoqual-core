@@ -1,8 +1,8 @@
-"""Tests de eoqual.core.bayer : cohérence des quatre motifs."""
+"""Tests de eoqual.core.sensor.bayer : cohérence des quatre motifs."""
 import numpy as np
 import pytest
 
-from eoqual.core.bayer import BAYER_PATTERNS, bayer_masks, bayer_offsets, extract_bayer_planes
+from eoqual.core.sensor.bayer import BAYER_PATTERNS, bayer_masks, bayer_offsets, extract_bayer_planes
 
 @pytest.mark.parametrize("pattern", list(BAYER_PATTERNS))
 def test_pattern_matches_its_name(pattern):

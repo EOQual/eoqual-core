@@ -1,9 +1,9 @@
-"""Tests de eoqual.core.pupil."""
+"""Tests de eoqual.core.optics.pupil."""
 import numpy as np
 import pytest
 
-from eoqual.core.psf import airy_psf, encircled_energy
-from eoqual.core.pupil import (
+from eoqual.core.optics.psf import airy_psf, encircled_energy
+from eoqual.core.optics.pupil import (
     annular_pupil, noll_indices, phase_from_coefficients, polar_grid, psf_from_phase, zernike, zernike_basis,
 )
 

@@ -1,9 +1,9 @@
-"""Tests de eoqual.core.edge sur une ESF gaussienne à MTF analytique."""
+"""Tests de eoqual.core.estimation.edge sur une ESF gaussienne à MTF analytique."""
 import numpy as np
 import pytest
 from scipy.special import erf
 
-from eoqual.core.edge import (
+from eoqual.core.estimation.edge import (
     bin_profile, esf_to_lsf, frequency_at, fwhm, lsf_to_mtf, mtf_at,
     derivative_correction, rer,
 )
