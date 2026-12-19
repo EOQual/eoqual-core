@@ -1,7 +1,8 @@
 """
 Pupille et front d'onde : grille polaire, pupille annulaire, polynômes de
-Zernike (indexation et normalisation de Noll), PSF de diffraction d'une
-phase de pupille.
+Zernike (indexation et normalisation de Noll, noms usuels), base
+orthonormée sur une pupille réelle (Gram-Schmidt), PSF de diffraction
+d'une phase de pupille.
 
 Utilisé par eoqual-phaseretrieval (modèle direct des méthodes de
 récupération de phase) et par eoqual-deconvolution (PSF paramétrique de
@@ -18,21 +19,41 @@ Conventions :
   (piston excepté, valeur 1), nuls hors du disque ; pour ``m ≠ 0``, un
   indice ``j`` pair porte ``cos(mθ)``, un indice impair ``sin(mθ)``.
 
+Pupille réelle : sur une pupille obstruée ou portant des araignées, les
+polynômes de Noll ne sont plus orthogonaux. :func:`orthonormalize`
+construit une base orthonormée sur le masque, avec la matrice de
+passage triangulaire qui relie ses coefficients à ceux de Noll.
+
 Références : R. J. Noll, "Zernike polynomials and atmospheric
 turbulence", *JOSA* 66(3), 207-211, 1976 ; M. Born, E. Wolf,
-*Principles of Optics*, chap. 8-9 (diffraction de Fraunhofer).
+*Principles of Optics*, chap. 8-9 (diffraction de Fraunhofer) ;
+V. N. Mahajan, "Zernike annular polynomials for imaging systems with
+annular pupils", *JOSA* 71(1), 75-85, 1981 (base orthonormée d'une
+pupille annulaire, que :func:`orthonormalize` retrouve numériquement) ;
+G. H. Golub, C. F. Van Loan, *Matrix Computations*, 3e éd., Johns
+Hopkins University Press, 1996, §5.2.8 (Gram-Schmidt modifié).
 """
 from __future__ import annotations
 
 from math import factorial
+from typing import NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
 
 __all__ = [
-    "polar_grid", "annular_pupil", "noll_indices", "zernike_radial", "zernike", "zernike_basis",
-    "phase_from_coefficients", "psf_from_phase",
+    "NOLL_NAMES", "polar_grid", "annular_pupil", "noll_indices", "zernike_radial", "zernike",
+    "zernike_basis", "OrthonormalBasis", "orthonormalize", "phase_from_coefficients",
+    "psf_from_phase",
 ]
+
+#: Noms usuels des premiers modes de Zernike, par indice de Noll. Les axes
+#: suivent la convention du module : ``x`` le long des colonnes, ``y`` le
+#: long des lignes ; ``astig_0`` porte ``cos 2θ``, ``astig_45`` ``sin 2θ``.
+NOLL_NAMES: dict[int, str] = {
+    1: "piston", 2: "tilt_x", 3: "tilt_y", 4: "defocus", 5: "astig_45", 6: "astig_0",
+    7: "coma_y", 8: "coma_x", 9: "trefoil_y", 10: "trefoil_x", 11: "spherical",
+}
 
 
 def polar_grid(npix: int, aperture_px: int | None = None) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -180,6 +201,113 @@ def zernike_basis(
     if np.shape(theta) != rho.shape:
         raise ValueError("rho et theta doivent avoir la même forme.")
     return np.stack([zernike(j, rho, theta) for j in range(1, nterms + 1)])
+
+
+class OrthonormalBasis(NamedTuple):
+    """
+    Base orthonormée sur un masque, résultat de :func:`orthonormalize`.
+
+    Des coefficients de Noll ``a`` donnent les coefficients ``c = r @ a``
+    dans la base orthonormée ; le retour se fait par
+    ``scipy.linalg.solve_triangular(r, c)`` quand aucun mode n'a été écarté.
+    """
+
+    #: Modes orthonormés ``(k, N, N)``, nuls hors du masque.
+    modes: NDArray[np.float64]
+    #: Matrice de passage ``(k, nterms)``, triangulaire supérieure sur les
+    #: colonnes retenues : ``basis[j] · mask = Σ_i r[i, j] modes[i]``.
+    r: NDArray[np.float64]
+    #: Indices (dans ``basis``, à partir de 0) des modes retenus, dans
+    #: l'ordre de ``modes``.
+    kept: NDArray[np.intp]
+
+
+def orthonormalize(
+    basis: NDArray[np.floating],
+    mask: NDArray[np.floating],
+    *,
+    drop_dependent: bool = False,
+    rtol: float = 1e-10,
+) -> OrthonormalBasis:
+    """
+    Orthonormalise une base de modes sur un masque de pupille, par
+    Gram-Schmidt modifié avec une seconde passe de réorthogonalisation.
+
+    Le produit scalaire est la moyenne pondérée par le masque,
+    ``<a|b> = Σ a b w / Σ w`` : sur le disque plein, les polynômes de Noll
+    sont déjà orthonormés pour ce produit (à l'échantillonnage près). Un
+    mode garde son ordre et son signe : le mode ``i`` est la partie de
+    ``basis[i]`` orthogonale aux précédents, normalisée. Avec le piston en
+    tête, le premier mode est la constante 1 et le coefficient de tout
+    front d'onde sur les modes suivants donne son écart RMS, piston exclu,
+    par ``√(Σ_{i≥1} c_i²)``.
+
+    Parameters
+    ----------
+    basis :
+        Modes de départ ``(nterms, N, N)``, typiquement
+        :func:`zernike_basis`.
+    mask :
+        Transmission de la pupille ``(N, N)``, binaire ou à valeurs dans
+        ``[0, 1]`` (pupille anti-crénelée).
+    drop_dependent : bool, default False
+        Mode dont la partie orthogonale aux précédents a une norme
+        inférieure à ``rtol`` fois sa norme initiale (linéairement
+        dépendant sur ce masque) : ``False`` lève une erreur, ``True``
+        l'écarte (il n'apparaît pas dans ``kept``).
+    rtol : float, default 1e-10
+        Seuil relatif de dépendance linéaire.
+
+    Raises
+    ------
+    ValueError
+        Masque vide ou négatif, formes incompatibles, ou mode dépendant
+        avec ``drop_dependent=False``.
+    """
+    b = np.asarray(basis, dtype=np.float64)
+    w = np.asarray(mask, dtype=np.float64)
+    if b.ndim != 3 or b.shape[1:] != w.shape:
+        raise ValueError("basis doit être de forme (nterms,) + mask.shape.")
+    if np.any(w < 0) or w.sum() <= 0:
+        raise ValueError("mask doit être positif, de somme non nulle.")
+    weights = w / w.sum()
+
+    def dot(u, v):
+        return float(np.sum(u * v * weights))
+
+    nterms = b.shape[0]
+    modes: list[NDArray[np.float64]] = []
+    r = np.zeros((nterms, nterms))
+    kept: list[int] = []
+    for j in range(nterms):
+        v = b[j] * (w > 0)
+        norm0 = np.sqrt(dot(v, v))
+        coeffs = np.zeros(len(modes))
+        for _ in range(2):                       # seconde passe : stabilité numérique
+            for i, q in enumerate(modes):
+                p = dot(v, q)
+                coeffs[i] += p
+                v = v - p * q
+        norm = np.sqrt(dot(v, v))
+        if norm0 == 0 or norm < rtol * norm0:
+            if drop_dependent:
+                continue
+            raise ValueError(
+                f"Le mode d'indice {j} (Noll {j + 1} pour une base de Zernike) est linéairement "
+                "dépendant des précédents sur ce masque : réduire nterms ou mieux échantillonner "
+                "la pupille, ou passer drop_dependent=True."
+            )
+        r[: len(modes), j] = coeffs
+        r[len(modes), j] = norm
+        modes.append(v / norm)
+        kept.append(j)
+    k = len(modes)
+    for j in range(nterms):                      # colonnes des modes écartés
+        if j not in kept:
+            v = b[j] * (w > 0)
+            r[:k, j] = [dot(v, q) for q in modes]
+    stack = np.stack(modes) if modes else np.zeros((0,) + w.shape)
+    return OrthonormalBasis(stack, r[:k], np.asarray(kept, dtype=np.intp))
 
 
 def phase_from_coefficients(

@@ -2,6 +2,30 @@
 
 ## Version History
 
+0.7.0 (2026-12-19)
+
+:   -   `optics.wavefront` (nouveau module) : formules de passage du front
+        d'onde, indépendantes de l'unité — `wavefront_to_phase`,
+        `phase_to_wavefront` ; `focal_shift_to_defocus`,
+        `defocus_to_focal_shift` (`a₄ = Δz / (16√3 N²)`) ;
+        `defocus_to_pv`, `pv_to_defocus` (`PV = 2√3 a₄`) ;
+        `marechal_strehl`, `rms_from_strehl` ; `wavefront_rms`, écart RMS
+        juste sur toute pupille. Regroupe les conversions réécrites dans
+        eoqual-phaseretrieval (`rad_to_nm`, `defocus`,
+        `wfe_rms_from_strehl`), eoqual-deconvolution
+        (`defocus_to_zernike`) et eoqual-measure (`strehl_marechal`).
+    -   `optics.pupil.orthonormalize` : base orthonormée sur une pupille
+        réelle (Gram-Schmidt modifié, masque binaire ou anti-crénelé),
+        avec la matrice de passage triangulaire vers les coefficients de
+        Noll ; donne l'écart RMS vrai sur pupille obstruée. Reprend
+        `ZernikeGramSchmidt` d'eoqual-phaseretrieval.
+    -   `optics.pupil.NOLL_NAMES` : noms usuels des modes 1 à 11
+        (reprend `ZERNIKE_NAMES` d'eoqual-deconvolution, complété du
+        piston et des basculements).
+    -   `optics.psf.annular_airy` (reprise d'eoqual-deconvolution) et
+        `optics.psf.mtf_from_psf` (reprise de `compute_mtf`
+        d'eoqual-phaseretrieval).
+
 0.6.0 (2026-12-19)
 
 :   -   **Rupture d'API** : modules classés en sous-paquets.

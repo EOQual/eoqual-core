@@ -86,3 +86,27 @@ def test_supersampled_coverage_supersample_one_matches_direct_evaluation():
     center = (n // 2, n // 2)
     direct = _disk(radius)(*(np.indices((n, n)) - n // 2))
     assert np.array_equal(supersampled_coverage(_disk(radius), (n, n), center, supersample=1), direct)
+
+
+def test_annular_airy_contre_psf_de_pupille():
+    from eoqual.core.optics.mtf import diffraction_mtf
+    from eoqual.core.optics.psf import AIRY_FIRST_ZERO, annular_airy, mtf_from_psf
+    from eoqual.core.optics.pupil import annular_pupil, polar_grid, psf_from_phase
+
+    npix, d_px = 512, 128                       # λ/D = 4 px
+    rho, _ = polar_grid(npix, d_px)
+    r = np.arange(0, 25.0)
+    for eps in (0.0, 0.4):
+        mask = annular_pupil(rho, eps)
+        psf = psf_from_phase(np.zeros_like(mask), mask)
+        cut = psf[npix // 2, npix // 2:npix // 2 + 25] / psf[npix // 2, npix // 2]
+        model = annular_airy(r, AIRY_FIRST_ZERO * npix / d_px, eps)
+        np.testing.assert_allclose(cut, model, atol=5e-3)
+        # FTM de la même PSF : diffraction_mtf de coupure D_px / N.
+        mtf = mtf_from_psf(psf)[npix // 2, npix // 2:]
+        f = np.arange(mtf.size) / npix
+        np.testing.assert_allclose(mtf, diffraction_mtf(f, d_px / npix, eps), atol=3e-3)
+    assert annular_airy(np.array([0.0]), 2.0)[0] == pytest.approx(1.0)
+    assert annular_airy(np.array([2.0]), 2.0)[0] < 1e-12
+    with pytest.raises(ValueError):
+        annular_airy(r, 2.0, 1.0)

@@ -45,9 +45,10 @@ Les modules sont classés en sous-paquets (`optics`, `fourier`,
 
 | Module | Fonctions | Usage typique |
 |---|---|---|
-| `eoqual.core.optics.pupil` | `polar_grid`, `annular_pupil`, `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `phase_from_coefficients`, `psf_from_phase` | Front d'onde en polynômes de Zernike (Noll), PSF de diffraction d'une pupille aberrée |
-| `eoqual.core.optics.psf` | `airy_psf`, `airy_radius_px`, `integrated_profile`, `supersampled_coverage`, `strehl_ratio`, `radial_profile`, `encircled_energy` | PSF de synthèse intégrées sur le pixel, couverture sous-pixel d'une forme géométrique, qualité d'une PSF mesurée |
+| `eoqual.core.optics.pupil` | `NOLL_NAMES`, `polar_grid`, `annular_pupil`, `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `orthonormalize`, `phase_from_coefficients`, `psf_from_phase` | Front d'onde en polynômes de Zernike (Noll), base orthonormée sur pupille réelle (Gram-Schmidt), PSF de diffraction d'une pupille aberrée |
+| `eoqual.core.optics.psf` | `airy_psf`, `airy_radius_px`, `annular_airy`, `integrated_profile`, `supersampled_coverage`, `strehl_ratio`, `radial_profile`, `encircled_energy`, `mtf_from_psf` | PSF de synthèse (Airy pleine ou annulaire, profils intégrés sur le pixel), couverture sous-pixel d'une forme géométrique, qualité et FTM d'une PSF mesurée |
 | `eoqual.core.optics.mtf` | `diffraction_mtf`, `pixel_mtf`, `motion_mtf`, `gaussian_mtf`, `jitter_mtf`, `disk_mtf`, `gaussian_sigma_for_mtf`, `cutoff_frequency`, `q_parameter` | FTM analytiques des contributeurs (budget, vérité terrain, FTM cible) |
+| `eoqual.core.optics.wavefront` | `wavefront_to_phase`, `phase_to_wavefront`, `focal_shift_to_defocus`, `defocus_to_focal_shift`, `defocus_to_pv`, `pv_to_defocus`, `marechal_strehl`, `rms_from_strehl`, `wavefront_rms` | Conversions phase ↔ front d'onde, défocalisation (Δz, a₄, PV), Maréchal, écart RMS sur pupille réelle |
 | `eoqual.core.fourier.transform` | `perdecomp`, `translate`, `dequantize`, `frequencies`, `spectrum`, `boundary_jump` | Spectre sans « croix » de bord, translation sous-pixel, prétraitement des indices de phase |
 | `eoqual.core.fourier.kernel` | `psf2otf`, `convolve_circular` | Fonction de transfert d'un noyau sur une grille FFT, flou synthétique |
 | `eoqual.core.estimation.edge` | `bin_profile`, `esf_to_lsf`, `lsf_to_mtf`, `derivative_correction`, `pixel_aperture_correction`, `mtf_at`, `frequency_at`, `fwhm`, `rer` | MTF par bord (mire ou arête naturelle) une fois le profil projeté |

@@ -13,9 +13,10 @@ chemin complet (`from eoqual.core.optics.mtf import diffraction_mtf`) :
 
 | Sous-paquet | Module | Fonctions | Section |
 |---|---|---|---|
-| `optics` | `pupil` | `polar_grid`, `annular_pupil`, `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `phase_from_coefficients`, `psf_from_phase` | §2.1 |
-| | `psf` | `airy_psf`, `airy_radius_px`, `integrated_profile`, `supersampled_coverage`, `strehl_ratio`, `radial_profile`, `encircled_energy` | §2.2 |
+| `optics` | `pupil` | `NOLL_NAMES`, `polar_grid`, `annular_pupil`, `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `orthonormalize` (`OrthonormalBasis`), `phase_from_coefficients`, `psf_from_phase` | §2.1 |
+| | `psf` | `airy_psf`, `airy_radius_px`, `annular_airy`, `integrated_profile`, `supersampled_coverage`, `strehl_ratio`, `radial_profile`, `encircled_energy`, `mtf_from_psf` | §2.2 |
 | | `mtf` | `diffraction_mtf`, `pixel_mtf`, `motion_mtf`, `gaussian_mtf`, `jitter_mtf`, `disk_mtf`, `gaussian_sigma_for_mtf`, `cutoff_frequency`, `q_parameter` | §2.3 |
+| | `wavefront` | `wavefront_to_phase`, `phase_to_wavefront`, `focal_shift_to_defocus`, `defocus_to_focal_shift`, `defocus_to_pv`, `pv_to_defocus`, `marechal_strehl`, `rms_from_strehl`, `wavefront_rms` | §2.5 |
 | `fourier` | `transform` | `perdecomp`, `translate`, `dequantize`, `frequencies`, `spectrum`, `boundary_jump` | §3.1 |
 | | `kernel` | `psf2otf`, `convolve_circular` | §3.2 |
 | `estimation` | `edge` | `bin_profile`, `esf_to_lsf`, `lsf_to_mtf`, `derivative_correction`, `pixel_aperture_correction`, `mtf_at`, `frequency_at`, `fwhm`, `rer` | §4.1 |
@@ -46,7 +47,7 @@ chose à vérifier quand deux résultats diffèrent d'un demi-pixel.
 
 | Brique | Centre | Remarque |
 |---|---|---|
-| `optics.pupil.polar_grid`, `psf_from_phase` | pixel `N // 2` | convention de `np.fft.fftshift` : pupille et PSF centrées sur le même pixel |
+| `optics.pupil.polar_grid`, `psf_from_phase`, `optics.psf.mtf_from_psf` | pixel `N // 2` | convention de `np.fft.fftshift` : pupille et PSF centrées sur le même pixel |
 | `optics.pupil.zernike_basis(nterms, npix)` sans grille | `(N − 1) / 2` | disque inscrit de poppy, reproduit à 1e-15 près ; passer `rho, theta` de `polar_grid` pour le centre `N // 2` |
 | `optics.psf.integrated_profile` | donné par l'appelant | le pixel `i` couvre `[i − 0.5, i + 0.5]` : centre entier = milieu d'un pixel |
 | `optics.psf.airy_psf`, `radial_profile`, `encircled_energy` | `(N − 1) / 2` | centre géométrique du cadre : entre deux pixels pour `N` pair. Une PSF issue de `psf_from_phase` (centre `N // 2`) se compare à `airy_psf` sur un cadre de taille impaire, où les deux centres coïncident |
@@ -57,7 +58,8 @@ chose à vérifier quand deux résultats diffèrent d'un demi-pixel.
 Trois descriptions d'une même optique : la **pupille** (amplitude et
 phase, §2.1), la **PSF** (réponse impulsionnelle dans le plan focal,
 §2.2) et la **FTM** (module de sa transformée de Fourier, §2.3). La
-§2.4 donne les passages de l'une à l'autre.
+§2.4 donne les passages de l'une à l'autre, la §2.5 les conversions du
+front d'onde (phase, défocalisation, Strehl).
 
 ### 2.1 `optics.pupil` — front d'onde et PSF de diffraction
 
@@ -82,6 +84,35 @@ phase) et eoqual-deconvolution (PSF paramétrique de `blind_optics`).
   utilise le disque inscrit centré en `(N − 1)/2` de poppy, qu'elle
   reproduit à 1e-15 près (test) — la base d'eoqual-phaseretrieval reste
   ainsi inchangée après le passage de poppy à ce module.
+- **Noms usuels** (`NOLL_NAMES`) : `piston`, `tilt_x`, `tilt_y`,
+  `defocus`, `astig_45`, `astig_0`, `coma_y`, `coma_x`, `trefoil_y`,
+  `trefoil_x`, `spherical` pour `j` = 1 à 11. `x` est l'axe des
+  colonnes, `y` celui des lignes ; un nom en `_x` (ou `astig_0`) porte le
+  cosinus, un nom en `_y` (ou `astig_45`) le sinus. Au-delà de `j = 11`,
+  on désigne le mode par son indice.
+- **Base orthonormée sur une pupille réelle** (`orthonormalize`) : sur
+  une pupille obstruée ou portant des araignées, les modes de Noll ne
+  sont plus orthogonaux. Gram-Schmidt modifié (Golub et Van Loan,
+  §5.2.8), avec une seconde passe pour la stabilité, construit des modes
+  orthonormés pour le produit scalaire `<a|b> = Σ a b w / Σ w` pondéré
+  par le masque `w` (binaire ou anti-crénelé). Le mode `i` est la partie
+  de `basis[i]` orthogonale aux précédents : l'ordre et le signe sont
+  conservés, et le premier mode reste le piston. Le résultat
+  (`OrthonormalBasis`) donne les `modes`, la matrice de passage `r`,
+  triangulaire supérieure, telle que `basis[j] · mask = Σ_i r[i, j]
+  modes[i]`, et les indices `kept` des modes retenus :
+  - des coefficients de Noll `a` deviennent `c = r @ a` dans la base
+    orthonormée, et `a = solve_triangular(r, c)` au retour ;
+  - l'écart RMS vrai, piston exclu, est `‖c[1:]‖`, sur toute pupille ;
+  - un mode linéairement dépendant des précédents sur le masque (norme
+    résiduelle < `rtol` fois la norme initiale) lève une erreur, ou est
+    écarté avec `drop_dependent=True`.
+
+  Sur un anneau, les modes obtenus sont les polynômes annulaires de
+  Mahajan (1981) ; le test compare la défocalisation à
+  `√3 (2ρ² − 1 − ε²) / (1 − ε²)` à 0,01 près (ε = 0,3 et 0,5, pupille de
+  256 px). Au-delà des premiers ordres, la ré-orthogonalisation mélange
+  les modes et le nom usuel ne s'applique plus.
 - **PSF** (`psf_from_phase`) : `h = |TF(P · e^{iφ})|²`, somme 1, centrée
   en `N // 2`. Une ouverture de `D_px` pixels dans un cadre de `N`
   pixels donne un pixel focal de `(D_px/N) · λ/D` : `N = 2 D_px` est
@@ -96,6 +127,17 @@ phase) et eoqual-deconvolution (PSF paramétrique de `blind_optics`).
   somme 1, échelle donnée en rad/pixel.
 - `airy_radius_px` : rayon du premier anneau noir en pixels (`1.22 λ f /
   (D p)`).
+- `annular_airy(r, first_zero_radius, obscuration)` : profil de
+  diffraction d'une pupille annulaire, normalisé à 1 au centre,
+  `I(v) = [2J₁(v)/v − ε² · 2J₁(εv)/(εv)]² / (1 − ε²)²` avec
+  `v = 3,8317 r / r₀` et `r₀` le premier zéro de la pupille pleine
+  (Born et Wolf ; Mahajan 2001). Valeur ponctuelle, non intégrée sur le
+  pixel. Vérifié contre `psf_from_phase` d'une pupille de 128 px dans un
+  cadre de 512 (ε = 0 et 0,4) : écart < 5·10⁻³ du pic sur 25 px.
+- `mtf_from_psf` : FTM d'une PSF échantillonnée, `|TF(h)| / Σh`, centre
+  `N // 2` ; axe des fréquences `np.fft.fftshift(np.fft.fftfreq(n))`
+  cycles/pixel. Sur la même PSF, elle suit `diffraction_mtf` de coupure
+  `D_px / N` à 3·10⁻³ près.
 - `integrated_profile` : profil (gaussien, Moffat, Airy) intégré sur la
   surface de chaque pixel plutôt qu'échantillonné à son centre —
   gaussien par la fonction d'erreur (exact), Moffat/Airy par
@@ -208,9 +250,12 @@ PSF échantillonnée finement ; pixel à $2/\pi$ au Nyquist.
 |---|---|---|---|
 | coefficients de Zernike $a_j$ [rad] | phase | `pupil.phase_from_coefficients` | $\varphi = \sum_j a_j Z_j$ ; écart RMS $\sigma_\varphi = \sqrt{\sum a_j^2}$ sur pupille pleine (base orthonormée) |
 | phase, pupille | PSF | `pupil.psf_from_phase` | $h = \lvert \mathrm{TF}(P\,e^{i\varphi}) \rvert^2$, somme 1 |
-| PSF | OTF | `kernel.psf2otf` | $H = \mathrm{TF}(h)$ sur la grille FFT ; FTM $= \lvert H \rvert$ |
+| PSF | OTF | `kernel.psf2otf` | $H = \mathrm{TF}(h)$ sur la grille FFT (noyau ramené à l'origine) ; FTM $= \lvert H \rvert$ |
+| PSF centrée | FTM centrée | `psf.mtf_from_psf` | $\lvert \mathrm{TF}(h) \rvert / \sum h$, fréquence nulle en `N // 2` |
+| pupille sans aberration | PSF | `psf.annular_airy` | profil analytique, pupille pleine ou annulaire |
+| coefficients de Noll, masque | base orthonormée | `pupil.orthonormalize` | $c = r\,a$, écart RMS $\lVert c_{1:} \rVert$ sur toute pupille |
 | pupille sans aberration | FTM | `mtf.diffraction_mtf` | autocorrélation de la pupille, forme fermée |
-| PSF | Strehl | `psf.strehl_ratio` | rapport des pics, Maréchal $S \approx e^{-\sigma_\varphi^2}$ |
+| PSF | Strehl | `psf.strehl_ratio` | rapport des pics, Maréchal $S \approx e^{-\sigma_\varphi^2}$ (`wavefront.marechal_strehl`) |
 | optique (λ, N, p) | coupure, Q | `mtf.cutoff_frequency`, `mtf.q_parameter` | $f_c = p / (\lambda N) = 1/Q$ |
 
 **Échantillonnage du calcul par FFT.** Une ouverture de $D_\text{px}$
@@ -224,7 +269,11 @@ au pas du détecteur, choisir $N/D_\text{px} = Q$. Le test
 
 **Pupille obstruée.** Les modes de Zernike ne sont orthonormés que sur le
 disque plein. Sur une pupille annulaire, $\sqrt{\sum a_j^2}$ n'est plus
-l'écart RMS du front d'onde : le calculer sur les pixels de la pupille.
+l'écart RMS du front d'onde : le calculer sur la carte
+(`wavefront.wavefront_rms`) ou par la base orthonormée
+(`pupil.orthonormalize`). Exemple : une défocalisation pure $a_4$ sur un
+anneau d'obturation $\varepsilon$ a un écart RMS $a_4(1-\varepsilon^2)$,
+soit 0,75 $a_4$ pour $\varepsilon$ = 0,5.
 
 **FTM analytique ou calculée.** `diffraction_mtf` suffit pour une
 pupille circulaire ou annulaire sans aberration ; une pupille quelconque
@@ -233,6 +282,43 @@ pupille circulaire ou annulaire sans aberration ; une pupille quelconque
 `pixel_mtf` et des contributeurs de mouvement (`motion_mtf`,
 `jitter_mtf`). Une FTM mesurée sur image relève de `estimation.edge`
 (§4.1).
+
+### 2.5 `optics.wavefront` — conversions de front d'onde
+
+Formules de passage indépendantes de l'unité de longueur : toutes les
+longueurs d'un appel dans la même unité (mètres, nanomètres, ou ondes avec
+`wavelength = 1`). Les fonctions acceptent des tableaux.
+
+| Fonction | Formule |
+|---|---|
+| `wavefront_to_phase(W, λ)`, `phase_to_wavefront` | $\varphi = 2\pi W / \lambda$ |
+| `focal_shift_to_defocus(Δz, N)`, `defocus_to_focal_shift` | $a_4 = \Delta z / (16\sqrt{3}\,N^2)$ |
+| `defocus_to_pv(a₄)`, `pv_to_defocus` | $\text{PV} = W_{020} = 2\sqrt{3}\,a_4$ |
+| `marechal_strehl(σ, λ=1)`, `rms_from_strehl` | $S \approx \exp(-(2\pi\sigma/\lambda)^2)$ |
+| `wavefront_rms(W, mask)` | écart-type de $W$ pondéré par le masque |
+
+- **Défocalisation.** Un déplacement axial $\Delta z$ du plan image, à
+  l'ouverture de travail $N = f/D$, produit le terme $W_{020}\,\rho^2$
+  avec $W_{020} = \Delta z / (8N^2)$ (approximation paraxiale, Goodman).
+  Ce terme vaut $a_4 Z_4$ à un piston près, $Z_4 = \sqrt{3}(2\rho^2 - 1)$,
+  d'où $W_{020} = 2\sqrt{3}\,a_4$, qui est aussi le PV sur la pupille
+  pleine. Ordre de grandeur : à F/10 et 550 nm, une onde PV correspond à
+  $\Delta z$ = 0,44 mm et $a_4$ ≈ 159 nm RMS. Sur un anneau
+  d'obturation $\varepsilon$, le PV effectif est
+  $W_{020}(1-\varepsilon^2)$.
+- **Maréchal.** La forme exponentielle de l'approximation de Maréchal
+  (Mahajan, 1983) vaut pour les petites aberrations, $\sigma \lesssim
+  \lambda/10$ ($S \gtrsim 0{,}7$). $\sigma$ est l'écart RMS piston
+  exclu, calculé sur la pupille réelle. `rms_from_strehl` refuse un
+  Strehl hors de $]0, 1]$.
+- **Écart RMS.** `wavefront_rms` est juste sur toute pupille (obturation,
+  araignées, masque anti-crénelé) ; il retire le piston pondéré.
+
+Validation (tests) : $\Delta z$ = 0,44 mm à F/10 donne une onde PV à
+550 nm ; le PV d'une carte $a_4 Z_4$ échantillonnée vaut $2\sqrt{3}\,a_4$
+à 10⁻³ près ; l'écart RMS d'une défocalisation sur un anneau
+$\varepsilon$ = 0,5 vaut $0{,}75\,a_4$ à 5·10⁻³ près ; Maréchal et son
+inverse s'annulent.
 
 ## 3. `fourier` — transformée de Fourier et noyaux
 
@@ -395,3 +481,13 @@ approximation à une fraction de pixel près.
 - V. N. Mahajan, « Strehl ratio for primary aberrations: some analytical
   results for circular and annular pupils », *JOSA* 72(9), 1982,
   p. 1258-1266.
+- V. N. Mahajan, « Strehl ratio for primary aberrations in terms of their
+  aberration variance », *JOSA* 73(6), 1983, p. 860,
+  doi:10.1364/JOSA.73.000860.
+- V. N. Mahajan, « Zernike annular polynomials for imaging systems with
+  annular pupils », *JOSA* 71(1), 1981, p. 75-85,
+  doi:10.1364/JOSA.71.000075.
+- V. N. Mahajan, *Optical Imaging and Aberrations, Part II: Wave
+  Diffraction Optics*, SPIE Press, 2001 (pupilles annulaires).
+- G. H. Golub, C. F. Van Loan, *Matrix Computations*, 3e éd., Johns
+  Hopkins University Press, 1996, §5.2.8 (Gram-Schmidt modifié).

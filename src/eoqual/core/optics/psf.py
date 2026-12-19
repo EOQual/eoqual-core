@@ -1,8 +1,11 @@
 """
-PSF : référence de diffraction (Airy), profils intégrés sur le pixel,
-rapport de Strehl, profil radial et énergie encerclée.
+PSF : référence de diffraction (Airy, pupille pleine ou annulaire),
+profils intégrés sur le pixel, rapport de Strehl, profil radial, énergie
+encerclée et FTM d'une PSF échantillonnée.
 
-Toutes les fonctions supposent une PSF centrée en ``(shape - 1) / 2``.
+Les fonctions qui construisent ou analysent une PSF sur une grille la
+supposent centrée en ``(shape - 1) / 2`` ; :func:`mtf_from_psf` suit la
+convention de ``np.fft.fftshift`` (centre ``N // 2``).
 
 Références : M. Born, E. Wolf, *Principles of Optics* (tache d'Airy,
 énergie encerclée) ; V. N. Mahajan, "Strehl ratio for primary
@@ -17,8 +20,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 __all__ = [
-    "airy_psf", "airy_radius_px", "integrated_profile", "supersampled_coverage",
-    "strehl_ratio", "radial_profile", "encircled_energy",
+    "airy_psf", "airy_radius_px", "annular_airy", "integrated_profile", "supersampled_coverage",
+    "strehl_ratio", "radial_profile", "encircled_energy", "mtf_from_psf",
 ]
 
 
@@ -89,6 +92,54 @@ def airy_radius_px(
         if v <= 0:
             raise ValueError(f"{name} doit être strictement positif.")
     return AIRY_FIRST_ZERO * wavelength * focal_length / (diameter * pixel_pitch)
+
+
+#: Premier zéro de J1 : ``v`` du premier anneau noir de la pupille pleine.
+_J1_FIRST_ZERO = 3.8317059702075125
+
+
+def annular_airy(
+    r: NDArray[np.floating], first_zero_radius: float, obscuration: float = 0.0
+) -> NDArray[np.float64]:
+    """
+    Intensité de diffraction d'une pupille annulaire, normalisée à 1 au
+    centre :
+
+    ``I(v) = [2J1(v)/v − ε² · 2J1(εv)/(εv)]² / (1 − ε²)²``,
+    ``v = 3,8317 r / r₀``, ``ε`` obturation centrale (rapport des
+    diamètres). ``ε = 0`` redonne la tache d'Airy.
+
+    Parameters
+    ----------
+    r :
+        Distance au centre [pixels].
+    first_zero_radius :
+        Rayon ``r₀`` du premier anneau noir de la pupille **pleine**
+        (:func:`airy_radius_px`).
+    obscuration :
+        Obturation centrale ``ε`` dans ``[0, 1[`` (miroir secondaire d'un
+        télescope de Cassegrain, typiquement 0,2 à 0,4).
+
+    Notes
+    -----
+    Valeur ponctuelle du profil, non intégrée sur le pixel. Référence :
+    M. Born, E. Wolf, *Principles of Optics*, §8.5 (pupille circulaire) ;
+    V. N. Mahajan, *Optical Imaging and Aberrations, Part II*, SPIE
+    Press, 2001 (pupille annulaire).
+    """
+    from scipy.special import j1
+
+    if first_zero_radius <= 0:
+        raise ValueError("first_zero_radius doit être strictement positif.")
+    if not 0.0 <= obscuration < 1.0:
+        raise ValueError("obscuration doit être dans [0, 1[.")
+    v = _J1_FIRST_ZERO * np.asarray(r, dtype=np.float64) / first_zero_radius
+    v = np.where(v == 0, 1e-12, v)
+    amp = 2 * j1(v) / v
+    if obscuration > 0:
+        ev = obscuration * v
+        amp = amp - obscuration**2 * 2 * j1(ev) / ev
+    return amp**2 / (1.0 - obscuration**2) ** 2
 
 
 def integrated_profile(
@@ -302,3 +353,27 @@ def encircled_energy(
 
 
 # EOF
+
+
+def mtf_from_psf(psf: NDArray[np.floating]) -> NDArray[np.float64]:
+    """
+    FTM d'une PSF échantillonnée : module de sa transformée de Fourier,
+    1 en fréquence nulle, fréquence nulle au centre ``N // 2`` (convention
+    de ``np.fft.fftshift``).
+
+    L'axe des fréquences, en cycles par pixel, est
+    ``np.fft.fftshift(np.fft.fftfreq(n))`` sur chaque axe (Nyquist au
+    bord, 0,5 cycle/pixel). La PSF est supposée centrée en ``N // 2`` ;
+    un décentrage ne change que la phase de la FTO, pas son module.
+
+    Raises
+    ------
+    ValueError
+        PSF de somme nulle.
+    """
+    h = np.asarray(psf, dtype=np.float64)
+    total = h.sum()
+    if total == 0:
+        raise ValueError("PSF de somme nulle.")
+    otf = np.fft.fftshift(np.fft.fftn(np.fft.ifftshift(h / total)))
+    return np.abs(otf)
