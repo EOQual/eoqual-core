@@ -134,3 +134,29 @@ def test_chain_pupil_psf_otf_matches_diffraction_mtf(npix, aperture, eps):
     otf = np.abs(psf2otf(h, (npix, npix)))[0, : npix // 2]
     f = np.arange(npix // 2) / npix
     assert np.max(np.abs(otf - mtf.diffraction_mtf(f, cutoff=aperture / npix, obstruction=eps))) < 2e-3
+
+
+def test_nonoptical_otf_grille_fft():
+    n, o = 48, 3
+    fy = np.fft.fftfreq(n)[:, None] * o
+    fx = np.fft.fftfreq(n)[None, :] * o
+    np.testing.assert_array_equal(mtf.nonoptical_otf(n, o), np.ones((n, n)))
+    otf = mtf.nonoptical_otf(n, o, jitter_sigma=0.3, diffusion_sigma=0.2, smear_length=0.7, smear_angle=0.4)
+    ref = (np.exp(-2 * np.pi**2 * (0.3**2 + 0.2**2) * (fx**2 + fy**2))
+           * np.sinc(0.7 * (fx * np.cos(0.4) + fy * np.sin(0.4))))
+    np.testing.assert_allclose(otf, ref, rtol=1e-13, atol=1e-15)
+    assert otf[0, 0] == 1.0
+    # filé selon les colonnes : invariant le long des lignes de fréquence fx = 0
+    s = mtf.nonoptical_otf(n, o, smear_length=1.5)
+    np.testing.assert_array_equal(s[:, 0], 1.0)
+    # grille impaire : FTO hermitienne, la PSF filtrée reste réelle et de somme 1
+    # (grille paire : la ligne de Nyquist n'a pas de fréquence opposée, un filé oblique n'y est pas pair)
+    m = 47
+    h = np.zeros((m, m)); h[0, 0] = 1.0
+    k = np.fft.ifft2(np.fft.fft2(h) * mtf.nonoptical_otf(m, o, jitter_sigma=0.3, smear_length=0.7, smear_angle=0.4))
+    assert np.abs(k.imag).max() < 1e-15 and abs(k.real.sum() - 1) < 1e-12
+    for bad in (dict(jitter_sigma=-0.1), dict(smear_length=-1), dict(diffusion_sigma=-0.2)):
+        with pytest.raises(ValueError):
+            mtf.nonoptical_otf(n, o, **bad)
+    with pytest.raises(ValueError):
+        mtf.nonoptical_otf(0)

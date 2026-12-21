@@ -435,11 +435,17 @@ def phase_from_coefficients(
     mask: NDArray[np.floating],
 ) -> NDArray[np.float64]:
     """
-    Phase pupillaire ``φ = Σ_j a_j Z_j`` [rad], restreinte à la pupille
-    (``coeffs_rad`` de forme ``(nterms,)``, ``basis`` de forme
-    ``(nterms, N, N)``).
+    Phase pupillaire ``φ = Σ_j a_j Z_j`` [rad], restreinte au support de la
+    pupille ``mask > 0`` (``coeffs_rad`` de forme ``(nterms,)``, ``basis``
+    de forme ``(nterms, N, N)``).
+
+    La phase n'est pas pondérée par la transmission : sur un masque
+    anti-crénelé, un pixel de bord transmet ``t · exp(iφ)`` (amplitude
+    réduite, phase entière, :func:`psf_from_phase`), et non
+    ``exp(i t φ)``.
     """
-    return np.tensordot(np.asarray(coeffs_rad, dtype=np.float64), basis, axes=(0, 0)) * mask
+    support = np.asarray(mask) > 0
+    return np.tensordot(np.asarray(coeffs_rad, dtype=np.float64), basis, axes=(0, 0)) * support
 
 
 def psf_from_phase(phase_rad: NDArray[np.floating], mask: NDArray[np.floating]) -> NDArray[np.float64]:

@@ -2,6 +2,21 @@
 
 ## Version History
 
+0.9.0 (2026-12-21)
+
+:   -   `optics.mtf.nonoptical_otf` : FTO 2D du flou hors optique
+        (gigue, diffusion, filé orienté) sur la grille de fréquences d'une
+        FFT, éventuellement plus fine que le pixel. Noyau commun du calcul
+        de PSF d'instrument d'eoqual-deconvolution et du modèle
+        d'instrument d'eoqual-phaseretrieval.
+    -   Correction : `optics.pupil.phase_from_coefficients` restreint
+        la phase au support `mask > 0` sans la pondérer par la
+        transmission. Sur un masque anti-crénelé, les pixels de bord
+        recevaient `t · φ` au lieu de `φ` : pour une pupille de 48 pixels
+        et une défocalisation de 0,1 onde, la PSF s'écartait de 1,5 % de
+        celle d'un calcul exact au bord (0,8 % à 96 pixels). Masques
+        binaires : inchangé au bit près.
+
 0.8.0 (2026-12-19)
 
 :   -   `optics.pupil.pupil_mask` : transmission d'une pupille de

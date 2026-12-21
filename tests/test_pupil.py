@@ -130,3 +130,22 @@ def test_pupil_mask_bras_anti_crenneles_contour_binaire():
     # même spider_supersample que supersample : évaluation conjointe, identique au défaut
     np.testing.assert_array_equal(pupil_mask((64, 64), 30.0, supersample=4, spider_supersample=4, **kw),
                                   pupil_mask((64, 64), 30.0, **kw))
+
+
+def test_phase_from_coefficients_phase_entiere_sur_un_bord_anti_crenele():
+    from eoqual.core.optics.pupil import phase_from_coefficients, pupil_mask, zernike_basis
+
+    n, d = 96, 48
+    c = n // 2
+    soft = pupil_mask((n, n), d / 2, center=(c, c), obscuration=0.3, supersample=4)
+    yy, xx = np.indices((n, n)) - c
+    basis = zernike_basis(6, rho=np.hypot(yy, xx) / (d / 2), theta=np.arctan2(yy, xx))
+    coeffs = np.array([0.0, 0.0, 0.0, 0.7, -0.3, 0.2])
+    phase = phase_from_coefficients(coeffs, basis, soft)
+    full = np.tensordot(coeffs, basis, axes=(0, 0))
+    edge = (soft > 0) & (soft < 1)
+    assert edge.any()
+    np.testing.assert_array_equal(phase[soft > 0], full[soft > 0])      # phase entière, bords compris
+    np.testing.assert_array_equal(phase[soft == 0], 0.0)
+    binary = (soft > 0.5).astype(float)                                  # masque binaire : inchangé
+    np.testing.assert_array_equal(phase_from_coefficients(coeffs, basis, binary), full * binary)

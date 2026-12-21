@@ -12,6 +12,9 @@ Elles valent 1 en fréquence nulle.
 - :func:`motion_mtf` : filé, mouvement linéaire uniforme (par axe) ;
 - :func:`gaussian_mtf` / :func:`jitter_mtf` : flou gaussien, gigue ;
 - :func:`disk_mtf` : disque uniforme (défocalisation géométrique) ;
+- :func:`nonoptical_otf` : FTO 2D du flou hors optique (gigue, diffusion,
+  filé orienté) sur la grille de fréquences d'une FFT, éventuellement plus
+  fine que le pixel ;
 - :func:`cutoff_frequency`, :func:`q_parameter` : coupure optique et
   facteur d'échantillonnage Q ;
 - :func:`gaussian_sigma_for_mtf` : écart-type gaussien donnant une FTM
@@ -54,6 +57,7 @@ __all__ = [
     "jitter_mtf",
     "gaussian_sigma_for_mtf",
     "disk_mtf",
+    "nonoptical_otf",
 ]
 
 
@@ -245,3 +249,58 @@ def disk_mtf(f: ArrayLike, radius: ArrayLike, *, signed: bool = False) -> NDArra
     with np.errstate(divide="ignore", invalid="ignore"):
         otf = np.where(x == 0.0, 1.0, 2.0 * j1(x) / np.where(x == 0.0, 1.0, x))
     return otf if signed else np.abs(otf)
+
+
+
+# ------------------------------------------------------------- flou hors optique, grille 2D
+def nonoptical_otf(
+    n: int,
+    oversample: int = 1,
+    *,
+    jitter_sigma: float = 0.0,
+    smear_length: float = 0.0,
+    smear_angle: float = 0.0,
+    diffusion_sigma: float = 0.0,
+) -> NDArray[np.float64]:
+    """
+    FTO 2D du flou hors optique sur la grille de fréquences d'une FFT
+    ``n × n`` (ordre de ``np.fft.fftfreq``), dont l'échantillon vaut
+    ``1 / oversample`` pixel du détecteur : produit de :func:`jitter_mtf`
+    (``jitter_sigma``), de :func:`gaussian_mtf` (diffusion dans le
+    détecteur, ``diffusion_sigma``) et de :func:`motion_mtf` signée le long
+    de la direction ``smear_angle`` [rad, depuis l'axe des colonnes]
+    (filé de ``smear_length``) ; longueurs en pixels du détecteur.
+
+    Multipliée par la FFT d'une PSF échantillonnée sur cette grille, elle
+    applique le flou hors optique avant l'intégration sur le pixel, comme
+    dans ``eoqual.deconvolution.psf.optical_psf`` et le modèle d'instrument
+    d'``eoqual.phaseretrieval``. Vaut 1 partout si les trois termes sont
+    nuls. Pour ``n`` impair, elle est hermitienne et la PSF filtrée reste
+    réelle ; pour ``n`` pair, la ligne de Nyquist n'a pas de fréquence
+    opposée et un filé oblique y rend une petite partie imaginaire, à
+    écarter (partie réelle).
+
+    Examples
+    --------
+    >>> otf = nonoptical_otf(64, 3, jitter_sigma=0.4)
+    >>> otf.shape, float(otf[0, 0])
+    ((64, 64), 1.0)
+    """
+    if n < 1 or oversample < 1:
+        raise ValueError("n et oversample doivent être ≥ 1")
+    for name, v in (("jitter_sigma", jitter_sigma), ("smear_length", smear_length),
+                    ("diffusion_sigma", diffusion_sigma)):
+        if v < 0:
+            raise ValueError(f"{name} doit être ≥ 0")
+    fy = np.fft.fftfreq(n)[:, None] * oversample                # cycles par pixel du détecteur
+    fx = np.fft.fftfreq(n)[None, :] * oversample
+    otf = np.ones((n, n))
+    if jitter_sigma > 0 or diffusion_sigma > 0:
+        fr = np.hypot(fx, fy)
+        if jitter_sigma > 0:
+            otf = otf * jitter_mtf(fr, jitter_sigma)
+        if diffusion_sigma > 0:
+            otf = otf * gaussian_mtf(fr, diffusion_sigma)
+    if smear_length > 0:
+        otf = otf * motion_mtf(fx * np.cos(smear_angle) + fy * np.sin(smear_angle), smear_length, signed=True)
+    return otf

@@ -15,7 +15,7 @@ chemin complet (`from eoqual.core.optics.mtf import diffraction_mtf`) :
 |---|---|---|---|
 | `optics` | `pupil` | `NOLL_NAMES`, `polar_grid`, `pupil_mask`, `annular_pupil` (obsolète), `noll_indices`, `zernike_radial`, `zernike`, `zernike_basis`, `orthonormalize` (`OrthonormalBasis`), `phase_from_coefficients`, `psf_from_phase` | §2.1 |
 | | `psf` | `airy_psf`, `airy_radius_px`, `annular_airy`, `integrated_profile`, `supersampled_coverage`, `strehl_ratio`, `radial_profile`, `encircled_energy`, `mtf_from_psf` | §2.2 |
-| | `mtf` | `diffraction_mtf`, `pixel_mtf`, `motion_mtf`, `gaussian_mtf`, `jitter_mtf`, `disk_mtf`, `gaussian_sigma_for_mtf`, `cutoff_frequency`, `q_parameter` | §2.3 |
+| | `mtf` | `diffraction_mtf`, `pixel_mtf`, `motion_mtf`, `gaussian_mtf`, `jitter_mtf`, `disk_mtf`, `nonoptical_otf`, `gaussian_sigma_for_mtf`, `cutoff_frequency`, `q_parameter` | §2.3 |
 | | `wavefront` | `wavefront_to_phase`, `phase_to_wavefront`, `focal_shift_to_defocus`, `defocus_to_focal_shift`, `defocus_to_pv`, `pv_to_defocus`, `marechal_strehl`, `rms_from_strehl`, `wavefront_rms` | §2.5 |
 | `fourier` | `transform` | `perdecomp`, `translate`, `dequantize`, `frequencies`, `spectrum`, `boundary_jump` | §3.1 |
 | | `kernel` | `psf2otf`, `convolve_circular` | §3.2 |
@@ -227,6 +227,17 @@ contributeurs. Une FTM *mesurée* (bord incliné) relève de `edge`.
 | `disk_mtf(f, radius)` | $2 J_1(2\pi R f) / (2\pi R f)$ | radiale |
 
 avec $\operatorname{sinc}(x) = \sin(\pi x)/(\pi x)$.
+
+**FTO hors optique sur une grille FFT.** `nonoptical_otf(n, oversample,
+jitter_sigma=, smear_length=, smear_angle=, diffusion_sigma=)` rend, sur
+la grille de fréquences d'une FFT `n × n` dont l'échantillon vaut
+`1/oversample` pixel, le produit de la gigue, de la diffusion (gaussiennes,
+fréquence radiale) et du filé (sinc signé le long de la direction
+`smear_angle`). Multipliée par la FFT d'une PSF optique échantillonnée
+finement, elle applique le flou hors optique avant l'intégration sur le
+pixel : c'est le noyau commun du calcul de PSF d'instrument
+(eoqual-deconvolution) et du modèle d'instrument de la récupération de
+phase (eoqual-phaseretrieval).
 
 - **Coupure et Q.** `cutoff_frequency` donne $f_c = p/(\lambda N)$ en
   cycles/pixel, `q_parameter` $Q = \lambda N / p$ (Fiete, 1999) : $f_c =
